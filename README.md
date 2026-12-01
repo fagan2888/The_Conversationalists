@@ -14,7 +14,7 @@ These sources are distributed under the Open Data Commons Attribution license. R
 
 For the project's saved Parquet files, Gold and Silver annotations, partitioned model inputs, or trained classifiers, request the approved version from the project team through Deepnote or its private artifact store. Keep each original relative path under one work directory. Request the protected Gold Test release separately if you are reproducing final evaluation. [Data access and restore guide](data/README.md)
 
-## Reproduce the WildFeedback analysis
+## Run the code and reproduce report figures
 
 Use Python 3.11 and create a virtual environment. The commands below use Bash. On Windows, start with `py -3.11 -m venv .venv` and activate it in PowerShell with `.venv\Scripts\Activate.ps1`, then run the same `python` commands.
 
@@ -23,23 +23,23 @@ git clone https://github.com/fagan2888/The_Conversationalists.git
 cd The_Conversationalists
 python3.11 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements-reproduce.txt
+python -m pip install -r requirements.txt
 python -m ipykernel install --sys-prefix --name steering-repro
 ```
 
-Set `HF_TOKEN` in the environment using a Hugging Face read token. The original 1.1.1 notebook checks that this variable is present. Store it outside the repository. [Hugging Face access tokens](https://huggingface.co/docs/hub/security-tokens)
+Set `HF_TOKEN` in the environment using a Hugging Face read token. The original 1.1.1 notebook checks that this variable is present. For the optional Label Studio upload in 1.3.3, set `LABEL_STUDIO_API_KEY` in the environment. Store tokens outside the repository. [Hugging Face access tokens](https://huggingface.co/docs/hub/security-tokens)
 
 ```bash
 python scripts/download_data.py wildfeedback --lock ../steering-work/datasets.lock.json
 python scripts/run_notebooks.py --list
-python scripts/run_notebooks.py --data-root ../steering-work --kernel steering-repro --skip-install --dataset-lock ../steering-work/datasets.lock.json 1.1.1 1.1.3
+python scripts/run_notebooks.py --data-root ../steering-work --kernel steering-repro --dataset-lock ../steering-work/datasets.lock.json 1.1.1 1.1.3
 ```
 
 `download_data.py` records the exact upstream revision, configuration, and split in a lock file. Add `--download` to cache the source files before execution, or pass `--revision` to select a release. The WildFeedback default pins a published snapshot for repeat runs. The original Deepnote notebook did not record a WildFeedback revision, so the lock identifies this reproduction's input. The raw WildFeedback JSON alone is about 1.6 GB. Allow additional disk space for the Hugging Face cache and derived files. [Pinned WildFeedback revision](https://huggingface.co/datasets/microsoft/WildFeedback/commit/8b1a3e530b949d6aacfad6ba8912e209a05bc846)
 
 The runner starts each notebook in the same work directory, in the order listed. The first notebook writes `1.1.1/final/episode_messages.parquet`, `episode_summary.parquet`, and `original_column_dictionary.csv`. The second reads the two Parquet tables and produces the descriptive plots and feedback analyses in the executed notebook. You can start at `1.1.3` if you already have approved copies of those two tables. Executed notebooks are saved under `../steering-work/executed/` by default. Keep that directory private because outputs can contain conversation rows.
 
-Use `--dry-run` to check notebook selection and `--timeout` to change the per-cell time limit. For `2.5.1`, pass the exact notebook filename to select training or validation. `--skip-install` skips simple in-notebook package installation commands and uses the packages already in the selected kernel. [Runner](scripts/run_notebooks.py) · [Stage-specific environment for the commands above](requirements-reproduce.txt)
+Use `--dry-run` to preview the notebook order and `--timeout` to change the per-cell limit. For `2.5.1`, pass the exact filename to select training or validation. [Notebook runner](scripts/run_notebooks.py) · [Dependency profiles](docs/environments.md) · [Report results and figure code](docs/figures.md)
 
 ## Reproduce later stages with approved artifacts
 
@@ -47,17 +47,19 @@ Use `--dry-run` to check notebook selection and `--timeout` to change the per-ce
 | --- | --- |
 | 1.2 WildChat linkage | Use the prepared 1.1.1 and 1.1.4 artifacts and the approved linkage inputs and decisions from 1.2.1. The download script accepts `wildchat-1m` and `wildchat-4.8m` and defaults to the revisions recorded in the project scans. The linkage notebook streams data, so a full WildChat download is optional. |
 | 1.3–1.4 Annotation and modeling inputs | Restore `1.2.4/final/integrated_pkw_user_turns.parquet` and the approved annotation and classification release. For 1.4.3, use the Gold and Silver classification tables, episode history, and handoff manifest from `1.4.1/final/`, together with the classical model table, split manifest, and handoff manifest from `1.4.2/final/`. Keep the original conversation-grouped splits. |
-| 2 Classifiers and inference | Restore the approved `1.4.2/final/` release and `1.4.1/final/episode_history.parquet`. For classical training, the hash of `classical_modeling.parquet` must match `modeling_handoff_manifest.json`. Use each notebook's environment setup. ModernBERT training may require a compatible GPU and the corresponding PyTorch environment. The 2.4.1 packaging notebook generates the inference handoff used by later stages. |
+| 2 Classifiers and inference | Restore the approved `1.4.2/final/` release and `1.4.1/final/episode_history.parquet`. For classical training, the hash of `classical_modeling.parquet` must match `modeling_handoff_manifest.json`. Use the matching dependency profile before starting the kernel. ModernBERT training may require a compatible GPU and the corresponding PyTorch environment. The 2.4.1 packaging notebook generates the inference handoff used by later stages. |
 | 3 Episode sequence analysis | Use the approved steering and feedback inference outputs and episode source artifacts named in the notebooks, starting at 3.1.1. |
 
-Record both WildChat sources in the same lock file when preparing linkage inputs. The 1.2.1 notebook also needs the approved linkage decisions and its own package versions.
+Record both WildChat sources in the same lock file when preparing linkage inputs. The 1.2.1 notebook also needs approved linkage decisions and a separate environment. [WildChat linkage dependencies](requirements/wildchat-linkage.txt)
 
 ```bash
 python scripts/download_data.py wildchat-1m --lock ../steering-work/datasets.lock.json
 python scripts/download_data.py wildchat-4.8m --lock ../steering-work/datasets.lock.json
 ```
 
-The public notebook snapshots include placeholders for restricted source blocks. To replay those cells, open the corresponding original in the authorized Deepnote project or export it privately and pass its folder with `--notebooks-dir`. Select privately exported notebooks by filename. For 2.3.1–2.3.3, also restore `steering_taxonomy_1_3.py` from the approved release and make its folder importable in the kernel. Some later notebooks use absolute Deepnote paths such as `/datasets/_deepnote_work`. Configure those paths in a private copy or run in the original environment. Match input releases, package versions, seeds, and split assignments before comparing results. [Notebook index and restricted block locations](notebooks/README.md)
+The public notebook snapshots include placeholders for restricted source blocks. To replay those cells, open the corresponding original in the authorized Deepnote project or export it privately and pass its folder with `--notebooks-dir`. Select privately exported notebooks by filename. For 2.3.1–2.3.3, also restore `steering_taxonomy_1_3.py` from the approved release and make its folder importable in the kernel. The GitHub notebooks resolve stage paths from `--data-root`. For privately restored originals, use their recorded workspace configuration. Match input releases, package versions, seeds, and split assignments before comparing results. [Notebook index and restricted block locations](notebooks/README.md)
+
+Install the stage profile listed in the environment guide before running later notebooks. [Environment guide](docs/environments.md)
 
 The repository includes the source helpers for context reconstruction, ModernBERT input formatting, the 1.2 steering taxonomy, and plot styling. The runner adds the repository root to the kernel's Python import path. [Context helper](steering/context.py) · [ModernBERT input helper](steering/modernbert_inputs.py) · [Taxonomy](steering_taxonomy.py) · [Plot styling](project_branding.py)
 
@@ -66,3 +68,9 @@ To check a private Deepnote ZIP before restoring it, obtain the project's approv
 ```bash
 python scripts/verify_deepnote_archive.py ../steering-work/project.zip --manifest ../steering-work/manifest.csv
 ```
+
+## License and attribution
+
+Original project code is provided under the MIT License. Code and configuration adapted from outside the project carry source references next to the relevant implementation. The Python ignore rules credit GitHub's template in the file. Selected notebooks cite the source of the MASI distance and Krippendorff reliability methods inline. [MIT License](LICENSE) · [Python ignore rules](.gitignore)
+
+The pretrained Qwen3-8B and ModernBERT-base models have their own Apache 2.0 terms. Keep those notices with any distributed model artifacts. Raw data, generated annotations, and project releases use the access and attribution terms in the data guide. [Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B) · [ModernBERT-base](https://huggingface.co/answerdotai/ModernBERT-base) · [Data access and licenses](data/README.md)

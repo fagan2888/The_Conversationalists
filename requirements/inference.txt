@@ -1,0 +1,6 @@
+# 2.4.1 and both 2.5.1 notebooks.
+-r episode-figures.txt
+joblib==1.6.0
+scikit-learn>=1.6.1,<2
+scipy==1.17.1
+tqdm==4.70.1

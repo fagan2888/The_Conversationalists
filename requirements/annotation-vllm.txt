@@ -1,0 +1,3 @@
+# 1.3.6 and 1.3.7 with the recorded vLLM backend on supported Linux/CUDA.
+-r annotation-model-common.txt
+vllm==0.33.0

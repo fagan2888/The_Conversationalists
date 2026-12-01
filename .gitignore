@@ -1,3 +1,6 @@
+# Adapted from https://github.com/github/gitignore/blob/main/Python.gitignore
+# Upstream CC0 1.0: https://github.com/github/gitignore/blob/main/LICENSE
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
@@ -221,3 +224,16 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Locally restored project data and generated outputs
+/[123].[0-9].[0-9]*/
+/data/*
+!/data/README.md
+/executed/
+/figures/
+*.executed.ipynb
+*.parquet
+*.joblib
+*.safetensors
+*.pt
+*.zip
