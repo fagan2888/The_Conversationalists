@@ -87,7 +87,7 @@ def main():
         from huggingface_hub import HfApi, snapshot_download
         from huggingface_hub.errors import HfHubHTTPError
     except ImportError:
-        parser.exit(1, "Install the dependencies in requirements-reproduce.txt.\n")
+        parser.exit(1, "Install the dependencies in requirements.txt.\n")
 
     source = SOURCES[args.dataset]
     repo_id = source["repo_id"]

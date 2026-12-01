@@ -1,0 +1,4 @@
+# 3.2.1 network figures.
+-r episode-figures.txt
+networkx==3.6.1
+pyvis==0.3.2
