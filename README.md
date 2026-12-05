@@ -16,6 +16,25 @@ For the project's saved Parquet files, Gold and Silver annotations, partitioned 
 
 ## Run the code and reproduce report figures
 
+### Regenerate the final capstone report figures
+
+Create and activate a Python 3.11 virtual environment using the instructions
+below. Then install the plotting dependencies and render from the repository
+root.
+
+```sh
+python -m pip install -r requirements/report-figures.txt
+python scripts/render_report_figures.py --output-dir figures/report
+```
+
+The command renders nine PNGs in report order, including the workflow diagram.
+It uses the diagram layout in the renderer and the aggregate values in the
+[report figure inputs](docs/report_figure_inputs.json). Rendering works from the
+files in the clone. To recalculate those aggregates, follow the notebook and
+input mapping in the [figure guide](docs/figures.md#capstone-report-v2) and use
+the appropriate [data access steps](data/README.md). The figure guide identifies
+the panels redrawn from the published values.
+
 ### Install the public walkthrough environment
 
 Clone the repository and run the commands from its root.
@@ -104,7 +123,7 @@ Restore authorized artifacts to a private data root for the remaining stages. Th
 | 1.2 WildChat linkage | Use the prepared 1.1.1 and 1.1.4 artifacts and the approved linkage inputs and decisions from 1.2.1. The download script accepts `wildchat-1m` and `wildchat-4.8m` and defaults to the revisions recorded in the project scans. The linkage notebook streams data, so a full WildChat download is optional. |
 | 1.3–1.4 Annotation and modeling inputs | Restore `1.2.4/final/integrated_pkw_user_turns.parquet` and the approved annotation and classification release. For 1.4.3, use the Gold and Silver classification tables, episode history, and handoff manifest from `1.4.1/final/`, together with the classical model table, split manifest, and handoff manifest from `1.4.2/final/`. Keep the original conversation-grouped splits. |
 | 2 Classifiers and inference | Restore the approved `1.4.2/final/` release and `1.4.1/final/episode_history.parquet`. For classical training, the hash of `classical_modeling.parquet` must match `modeling_handoff_manifest.json`. ModernBERT extraction and fine-tuning require a CUDA-capable host. The 2.4.1 notebook needs the matching frozen classifier, calibrated thresholds, and taxonomy before it can generate its inference handoff. |
-| 2.5.1 Feedback detection | For frozen replay, restore the detector configuration and saved detector objects under `2.5.1/final/detectors/`, the detector grid under `2.5.1/final/validation/`, and the matching approved blinded-review sample and log under `2.5.1/intermediate/human_review/`. Select the combined notebook or standalone review utility by exact filename. |
+| 2.5.1 Feedback detection | For frozen replay, restore the detector configuration and saved detector objects under `2.5.1/final/detectors/`, the detector grid under `2.5.1/final/validation/`, and the matching approved blinded-review sample and log under `2.5.1/intermediate/human_review/`. Select the combined notebook by exact filename. Use the authorized 2.5.1 Review original for the standalone review workflow. |
 | 3 Episode and prospective analysis | Start at 3.1.1 with the approved steering and feedback inference outputs and episode source artifacts. Subsequent notebooks use the versioned sequence, score, benchmark, and prospective releases named in their input cells. Use the protected evaluation release for the final evaluation notebooks. |
 
 For historical WildChat reproduction, use the team's approved linkage releases and source revisions. When preparing approved linkage inputs, record both WildChat sources in the same lock file and pass it with `--dataset-lock`. The 1.2.1 notebook also needs approved linkage decisions and a separate environment. [WildChat linkage dependencies](requirements/wildchat-linkage.txt)

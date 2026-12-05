@@ -1,0 +1,84 @@
+{
+  "report_version": "The Conversationalists Capstone Report v2",
+  "cohort": {
+    "source": "1.1.1 WF-03.08c and 1.2.4 WF-WC-02.04",
+    "labels": [
+      "Candidate episodes",
+      "PKW episodes",
+      "PKW episodes with 2+ prompts",
+      "Linked, English-eligible episodes"
+    ],
+    "episode_counts": [167331, 103253, 64003, 55011]
+  },
+  "steering_labels": [
+    "Goal Specification",
+    "Context Provision",
+    "Requirements & Constraints",
+    "Clarification & Elaboration",
+    "Correction & Revision",
+    "Approach Exploration & Brainstorming",
+    "Verification & Challenge",
+    "Collaborative Task Management"
+  ],
+  "agreement": {
+    "source": "1.3.4 MERG-04.03 and MERG-04.04",
+    "matched_turns": 238,
+    "shared_episodes": 60,
+    "binary_alpha": [0.046, 0.394, 0.434, 0.288, 0.466, 0.231, 0.362, 0.207],
+    "set_level_alpha": 0.232
+  },
+  "annotation_comparison": {
+    "source": "1.3.8 GADJ-05.02 to GADJ-05.04A",
+    "matched_train_dev_turns": 611,
+    "labels": ["Original Gold", "Adjudicated Gold", "Silver"],
+    "multi_label_percent": [45.7, 38.0, 52.9],
+    "silver_macro_f1": [0.373, 0.340]
+  },
+  "same_turn_dsat": {
+    "source": "1.4.3 Silver Dev analysis of Correction & Revision",
+    "labels": ["Unadjusted", "Comparable strata only", "Weighted within strata"],
+    "gap_percentage_points": [21.9, 6.4, 5.9]
+  },
+  "development_comparison": {
+    "source": "2.3.1 CMP-03.04A, as plotted in report v2 Figure 6",
+    "human_reviewed_dev_turns": 624,
+    "models": [
+      "Random chance",
+      "Logistic regression",
+      "Linear SVM",
+      "Frozen ModernBERT",
+      "Fine-tuned ModernBERT"
+    ],
+    "label_f1": [
+      [0.064, 0.195, 0.198, 0.202, 0.266],
+      [0.214, 0.436, 0.431, 0.389, 0.430],
+      [0.481, 0.744, 0.738, 0.730, 0.768],
+      [0.235, 0.604, 0.591, 0.497, 0.545],
+      [0.144, 0.513, 0.551, 0.431, 0.402],
+      [0.000, 0.204, 0.222, 0.182, 0.213],
+      [0.127, 0.460, 0.442, 0.255, 0.524],
+      [0.071, 0.122, 0.051, 0.052, 0.146]
+    ],
+    "macro_f1": [0.167, 0.410, 0.403, 0.342, 0.412]
+  },
+  "protected_test": {
+    "source": "2.3.4 TEST-02.02A and TEST-02.02B",
+    "protected_gold_turns": 551,
+    "f1_by_label": [0.214, 0.519, 0.699, 0.555, 0.584, 0.543, 0.225, 0.466],
+    "macro_f1": 0.476
+  },
+  "train_repetition": {
+    "source": "3.2.1 TRN-01.05B and TRN-02.04",
+    "next_turn_labels": ["Observed next turn", "Position-matched baseline"],
+    "correction_next_turn_percent": [62.4, 28.4],
+    "episode_length_labels": ["2 turns", "11+ turns"],
+    "repeated_tactic_percent": [28.8, 98.5]
+  },
+  "turn_five": {
+    "source": "3.1.4 Train turn-five prospective presence comparison",
+    "episodes_with_follow_up_score": 8399,
+    "labels": ["Context Provision", "Correction & Revision", "Verification & Challenge"],
+    "tactic_present_mean": [0.048, 0.198, 0.232],
+    "tactic_absent_mean": [0.115, 0.058, 0.082]
+  }
+}
