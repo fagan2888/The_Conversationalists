@@ -226,6 +226,7 @@ __marimo__/
 .streamlit/secrets.toml
 
 # Locally restored project data and generated outputs
+/.hf-datasets/
 /[123].[0-9].[0-9]*/
 /data/*
 !/data/README.md

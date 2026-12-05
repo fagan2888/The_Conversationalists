@@ -1,6 +1,7 @@
 # 3.1.1 to 3.1.3 and shared figure rendering for inference and 3.2.1.
 -r jupyter.txt
 altair>=5,<7
+Jinja2>=3.1.2,<4
 matplotlib==3.11.2
 numpy>=1.26.4,<3
 pandas>=2.1.4,<4

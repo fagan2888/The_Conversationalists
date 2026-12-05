@@ -419,7 +419,6 @@ def enable_matplotlib(use_seaborn: bool = False) -> str:
         # numerical labels, legends, and figure-level text.
         "text.color": BRAND_COLORS["text"],
         "legend.labelcolor": BRAND_COLORS["text"],
-        "figure.titlecolor": BRAND_COLORS["navy"],
         "savefig.dpi": 180,
         "savefig.facecolor": BRAND_COLORS["white"],
         "axes.prop_cycle": cycler(color=BRAND_COLOR_SEQUENCE),

@@ -2,6 +2,7 @@
 -r jupyter.txt
 altair>=5,<7
 cycler==0.12.1
+Jinja2>=3.1.2,<4
 joblib==1.6.0
 matplotlib==3.11.2
 numpy>=1.26.4,<3

@@ -48,7 +48,10 @@ python -m pip install --no-compile -r requirements.txt
 python -m pip check
 python -m ipykernel install --sys-prefix --name steering-repro
 python scripts/run_notebooks.py --list
+python scripts/run_notebooks.py --check
 ```
+
+`--check` validates the notebook files and compiles their Python cells. It reports how many snapshots require authorized originals. Use it before restoring data or starting a training run.
 
 ### Start with prepared WildFeedback Parquet files
 
@@ -60,14 +63,14 @@ python scripts/run_notebooks.py --data-root ../steering-work --kernel steering-r
 
 ### Start with the upstream WildFeedback dataset
 
-Set `HF_TOKEN` to a Hugging Face read token in your current shell. Notebook 1.1.1 checks that this variable is present. Keep token values outside the repository. [Hugging Face access tokens](https://huggingface.co/docs/hub/security-tokens)
+The pinned WildFeedback release is public. Run these commands with access to Hugging Face. If your environment uses an authenticated Hub session, you can set `HF_TOKEN` in your shell. Keep token values outside the repository.
 
 ```sh
 python scripts/download_data.py wildfeedback --lock ../steering-work/datasets.lock.json
 python scripts/run_notebooks.py --data-root ../steering-work --kernel steering-repro --dataset-lock ../steering-work/datasets.lock.json 1.1.1 1.1.3
 ```
 
-`download_data.py` records the exact upstream revision, configuration, and split in a lock file. Add `--download` to cache the source files before execution, or pass `--revision` to select a release. The WildFeedback default pins a published snapshot for repeat runs. The original Deepnote notebook did not record a WildFeedback revision, so the lock identifies this reproduction's input. The raw WildFeedback JSON alone is about 1.6 GB. Allow additional disk space for the Hugging Face cache and derived files. [Pinned WildFeedback revision](https://huggingface.co/datasets/microsoft/WildFeedback/commit/8b1a3e530b949d6aacfad6ba8912e209a05bc846)
+`download_data.py` records the exact upstream revision, configuration, and split in a lock file. Add `--download` to cache the source files before execution, or pass `--revision` to select a release. The WildFeedback default pins a published snapshot for repeat runs. The original Deepnote notebook did not record a WildFeedback revision, so the lock identifies this reproduction's input. The raw WildFeedback JSON alone is about 1.6 GB. Allow space for the source download, the dataset cache at `../steering-work/.hf-datasets/`, and the derived files. If you override `HF_DATASETS_CACHE` on Windows, use a short cache path. [Pinned WildFeedback revision](https://huggingface.co/datasets/microsoft/WildFeedback/commit/8b1a3e530b949d6aacfad6ba8912e209a05bc846)
 
 The runner starts the notebooks in the order listed. Notebook 1.1.1 writes `1.1.1/final/episode_messages.parquet`, `episode_summary.parquet`, and `original_column_dictionary.csv` under the data root.
 
@@ -83,14 +86,26 @@ Keep executed notebooks private because their outputs can contain conversation r
 
 Use `--dry-run` to preview the notebook order and `--timeout` to change the per-cell limit. For `2.5.1`, pass the exact filename to select the current combined detector, the standalone review utility, or one of the historical split snapshots. [Notebook runner](scripts/run_notebooks.py) · [Dependency profiles](docs/environments.md) · [Report results and figure code](docs/figures.md)
 
-## Reproduce later stages with approved artifacts
+## Run the remaining notebooks
+
+Run `--list` to find exact notebook filenames. Install each [stage's dependency profile](docs/environments.md) in a separate Python 3.11 environment and register a kernel for it. Start with the outputs from the preceding stage. Run `--dry-run` with the selected notebook IDs, data root, and kernel to check the execution plan before starting work.
+
+For 1.1.2 and 1.1.4, use `requirements/analysis-tables.txt` and the completed 1.1.1 Parquet outputs. After activating that profile's environment, run:
+
+```sh
+python -m ipykernel install --sys-prefix --name steering-analysis
+python scripts/run_notebooks.py --data-root ../steering-work --kernel steering-analysis 1.1.2 1.1.4
+```
+
+Restore authorized artifacts to a private data root for the remaining stages. The [data access and restore guide](data/README.md) explains how to obtain them and preserve their relative paths.
 
 | Stage | Where to start |
 | --- | --- |
 | 1.2 WildChat linkage | Use the prepared 1.1.1 and 1.1.4 artifacts and the approved linkage inputs and decisions from 1.2.1. The download script accepts `wildchat-1m` and `wildchat-4.8m` and defaults to the revisions recorded in the project scans. The linkage notebook streams data, so a full WildChat download is optional. |
 | 1.3–1.4 Annotation and modeling inputs | Restore `1.2.4/final/integrated_pkw_user_turns.parquet` and the approved annotation and classification release. For 1.4.3, use the Gold and Silver classification tables, episode history, and handoff manifest from `1.4.1/final/`, together with the classical model table, split manifest, and handoff manifest from `1.4.2/final/`. Keep the original conversation-grouped splits. |
-| 2 Classifiers and inference | Restore the approved `1.4.2/final/` release and `1.4.1/final/episode_history.parquet`. For classical training, the hash of `classical_modeling.parquet` must match `modeling_handoff_manifest.json`. Use the matching dependency profile before starting the kernel. ModernBERT training may require a compatible GPU and the corresponding PyTorch environment. The 2.4.1 packaging notebook generates the inference handoff used by later stages. |
-| 3 Episode sequence analysis | Use the approved steering and feedback inference outputs and episode source artifacts named in the notebooks, starting at 3.1.1. |
+| 2 Classifiers and inference | Restore the approved `1.4.2/final/` release and `1.4.1/final/episode_history.parquet`. For classical training, the hash of `classical_modeling.parquet` must match `modeling_handoff_manifest.json`. ModernBERT extraction and fine-tuning require a CUDA-capable host. The 2.4.1 notebook needs the matching frozen classifier, calibrated thresholds, and taxonomy before it can generate its inference handoff. |
+| 2.5.1 Feedback detection | For frozen replay, restore the detector configuration and saved detector objects under `2.5.1/final/detectors/`, the detector grid under `2.5.1/final/validation/`, and the matching approved blinded-review sample and log under `2.5.1/intermediate/human_review/`. Select the combined notebook or standalone review utility by exact filename. |
+| 3 Episode and prospective analysis | Start at 3.1.1 with the approved steering and feedback inference outputs and episode source artifacts. Subsequent notebooks use the versioned sequence, score, benchmark, and prospective releases named in their input cells. Use the protected evaluation release for the final evaluation notebooks. |
 
 For historical WildChat reproduction, use the team's approved linkage releases and source revisions. When preparing approved linkage inputs, record both WildChat sources in the same lock file and pass it with `--dataset-lock`. The 1.2.1 notebook also needs approved linkage decisions and a separate environment. [WildChat linkage dependencies](requirements/wildchat-linkage.txt)
 
@@ -99,7 +114,13 @@ python scripts/download_data.py wildchat-1m --lock ../steering-work/datasets.loc
 python scripts/download_data.py wildchat-4.8m --lock ../steering-work/datasets.lock.json
 ```
 
-For any notebook marked as restricted in the index, use its approved output release or run the corresponding original in an authorized workspace. To run a privately exported original, pass its folder with `--notebooks-dir` and select it by filename. For 2.3.1–2.3.3, also restore `steering_taxonomy_1_3.py` from the approved release and make its folder importable in the kernel. For the optional Label Studio upload in 1.3.3, set `LABEL_STUDIO_API_KEY` in the environment. The GitHub notebooks resolve stage paths from `--data-root`. Privately restored originals use their recorded workspace configuration. Match input releases, package versions, seeds, and split assignments before comparing results. [Notebook index and restricted block locations](notebooks/README.md)
+For any notebook marked as restricted in the index, use its approved output release or run the corresponding original in an authorized workspace. To run a privately exported original, pass its folder with `--notebooks-dir` and select it by filename. Restore the approved `steering_taxonomy_1_3.py` for 2.3.1–2.3.3 and 2.4.1 when replaying the frozen v1.3 classifier. Put it under the data root or make its folder importable in the kernel. For the optional Label Studio upload in 1.3.3, set `LABEL_STUDIO_API_KEY` in the environment. The GitHub notebooks resolve stage paths from `--data-root`. Privately restored originals use their recorded workspace configuration. Match input releases, package versions, seeds, and split assignments before comparing results. [Notebook index and restricted block locations](notebooks/README.md)
+
+### Verification status
+
+The four WildFeedback notebooks, 1.1.1–1.1.4, completed on Windows with Python 3.11. The raw replay used the pinned WildFeedback snapshot and the analysis replay used the 1.1.1 Parquet handoff. The 1.3.2–1.3.4 annotation workflow also passed with its built-in simulated inputs.
+
+`--check` covers the format and Python syntax of all notebook files, including historical snapshots. Full real-data replay of the remaining notebooks requires the release files and environments listed above. Verify them in the authorized workspace before relying on the resulting models or evaluation figures.
 
 Install the stage profile listed in the environment guide before running later notebooks. [Environment guide](docs/environments.md)
 

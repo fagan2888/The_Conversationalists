@@ -35,25 +35,78 @@ def select_notebook(selector, notebooks):
     return matches[0]
 
 
-def read_notebook(path):
-    notebook = json.loads(path.read_text(encoding="utf-8-sig"))
-    if not isinstance(notebook, dict) or notebook.get("nbformat") != 4:
-        raise ValueError(f"{path.name} must be a Jupyter 4 notebook.")
-    if not isinstance(notebook.get("cells"), list):
-        raise ValueError(f"{path.name} is missing its cell list.")
+def has_restricted_cells(notebook):
     deepnote = notebook.get("metadata", {}).get("deepnote", {})
-    withheld = any(
+    return bool(deepnote.get("withheld_cell_count")) or any(
         metadata.get("withheld")
         or metadata.get("migration") == "withheld_inline_records"
         for cell in notebook["cells"]
         for metadata in [cell.get("metadata", {}).get("deepnote", {})]
     )
-    if withheld or deepnote.get("withheld_cell_count"):
+
+
+def read_notebook(path, *, allow_restricted=False):
+    notebook = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(notebook, dict) or notebook.get("nbformat") != 4:
+        raise ValueError(f"{path.name} must be a Jupyter 4 notebook.")
+    if not isinstance(notebook.get("cells"), list):
+        raise ValueError(f"{path.name} is missing its cell list.")
+    if not allow_restricted and has_restricted_cells(notebook):
         raise ValueError(
             f"{path.name} contains restricted placeholders. Use a private, "
             "authorized original with --notebooks-dir."
         )
     return notebook
+
+
+def check_sources(paths):
+    import ast
+
+    try:
+        import nbformat
+        from IPython.core.inputtransformer2 import TransformerManager
+    except ImportError:
+        print(
+            "Install the notebook runner dependencies in the README.",
+            file=sys.stderr,
+        )
+        return 2
+
+    transformer = TransformerManager()
+    failures = 0
+    restricted = 0
+    code_count = 0
+    for path in paths:
+        location = path.name
+        try:
+            raw = read_notebook(path, allow_restricted=True)
+            notebook = nbformat.from_dict(raw)
+            nbformat.validate(notebook)
+            restricted += has_restricted_cells(raw)
+            for index, cell in enumerate(notebook.cells, 1):
+                if cell.cell_type != "code":
+                    continue
+                location = f"{path.name}, cell {index}"
+                source = transformer.transform_cell("".join(cell.source))
+                compile(
+                    source,
+                    location,
+                    "exec",
+                    flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT,
+                    dont_inherit=True,
+                )
+                code_count += 1
+        except SyntaxError as exc:
+            print(f"{location}, line {exc.lineno}: {exc.msg}", file=sys.stderr)
+            failures += 1
+        except (OSError, ValueError, nbformat.ValidationError) as exc:
+            print(f"{location}: {exc}", file=sys.stderr)
+            failures += 1
+
+    passed = len(paths) - failures
+    print(f"Source checks passed for {passed}/{len(paths)} notebooks.")
+    print(f"Compiled {code_count} code cells. Restricted snapshots: {restricted}.")
+    return int(failures > 0)
 
 
 def read_dataset_lock(path):
@@ -201,8 +254,14 @@ def run_notebooks(plan, args, data_root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("notebooks", nargs="*", help="Notebook ID or filename")
-    parser.add_argument("--list", action="store_true", help="List filenames")
-    parser.add_argument("--dry-run", action="store_true", help="Show run plan")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--list", action="store_true", help="List filenames")
+    mode.add_argument("--dry-run", action="store_true", help="Show run plan")
+    mode.add_argument(
+        "--check",
+        action="store_true",
+        help="Check notebook format and Python syntax without executing cells",
+    )
     parser.add_argument(
         "--notebooks-dir",
         type=Path,
@@ -239,6 +298,16 @@ def main():
         for notebook in available:
             print(notebook.name)
         return 0
+    if args.check:
+        try:
+            selected = (
+                [select_notebook(name, available) for name in args.notebooks]
+                if args.notebooks
+                else available
+            )
+        except ValueError as exc:
+            parser.error(str(exc))
+        return check_sources(selected)
     if not args.notebooks:
         parser.error("Pass notebook IDs or filenames, or use --list.")
     if args.data_root is None or not args.data_root.is_dir():
