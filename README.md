@@ -16,28 +16,70 @@ For the project's saved Parquet files, Gold and Silver annotations, partitioned 
 
 ## Run the code and reproduce report figures
 
-Use Python 3.11 and create a virtual environment. The commands below use Bash. On Windows, start with `py -3.11 -m venv .venv` and activate it in PowerShell with `.venv\Scripts\Activate.ps1`, then run the same `python` commands.
+### Install the public walkthrough environment
 
-```bash
+Clone the repository and run the commands from its root.
+
+```sh
 git clone https://github.com/fagan2888/The_Conversationalists.git
 cd The_Conversationalists
-python3.11 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m ipykernel install --sys-prefix --name steering-repro
 ```
 
-Set `HF_TOKEN` in the environment using a Hugging Face read token. The original 1.1.1 notebook checks that this variable is present. For the optional Label Studio upload in 1.3.3, set `LABEL_STUDIO_API_KEY` in the environment. Store tokens outside the repository. [Hugging Face access tokens](https://huggingface.co/docs/hub/security-tokens)
+Use Python 3.11. In Bash:
 
 ```bash
-python scripts/download_data.py wildfeedback --lock ../steering-work/datasets.lock.json
+python3.11 -m venv .venv
+source .venv/bin/activate
+```
+
+In Windows PowerShell:
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+If your Windows installation provides `python` instead of `py`, verify it is Python 3.11 with `python --version` and use `python -m venv .venv`. If PowerShell blocks activation, use `.\.venv\Scripts\python.exe` in place of `python` in the remaining commands.
+
+In the activated environment:
+
+```sh
+python -m pip install --no-compile -r requirements.txt
+python -m pip check
+python -m ipykernel install --sys-prefix --name steering-repro
 python scripts/run_notebooks.py --list
+```
+
+### Start with prepared WildFeedback Parquet files
+
+If you have the approved 1.1.1 release, place `episode_messages.parquet` and `episode_summary.parquet` in `../steering-work/1.1.1/final/`. Change `--data-root` if you restored them under a different root. Notebook 1.1.3 reads those local files directly and needs neither a Hugging Face token nor a dataset lock.
+
+```sh
+python scripts/run_notebooks.py --data-root ../steering-work --kernel steering-repro 1.1.3
+```
+
+### Start with the upstream WildFeedback dataset
+
+Set `HF_TOKEN` to a Hugging Face read token in your current shell. Notebook 1.1.1 checks that this variable is present. Keep token values outside the repository. [Hugging Face access tokens](https://huggingface.co/docs/hub/security-tokens)
+
+```sh
+python scripts/download_data.py wildfeedback --lock ../steering-work/datasets.lock.json
 python scripts/run_notebooks.py --data-root ../steering-work --kernel steering-repro --dataset-lock ../steering-work/datasets.lock.json 1.1.1 1.1.3
 ```
 
 `download_data.py` records the exact upstream revision, configuration, and split in a lock file. Add `--download` to cache the source files before execution, or pass `--revision` to select a release. The WildFeedback default pins a published snapshot for repeat runs. The original Deepnote notebook did not record a WildFeedback revision, so the lock identifies this reproduction's input. The raw WildFeedback JSON alone is about 1.6 GB. Allow additional disk space for the Hugging Face cache and derived files. [Pinned WildFeedback revision](https://huggingface.co/datasets/microsoft/WildFeedback/commit/8b1a3e530b949d6aacfad6ba8912e209a05bc846)
 
-The runner starts each notebook in the same work directory, in the order listed. The first notebook writes `1.1.1/final/episode_messages.parquet`, `episode_summary.parquet`, and `original_column_dictionary.csv`. The second reads the two Parquet tables and produces the descriptive plots and feedback analyses in the executed notebook. You can start at `1.1.3` if you already have approved copies of those two tables. Executed notebooks are saved under `../steering-work/executed/` by default. Keep that directory private because outputs can contain conversation rows.
+The runner starts the notebooks in the order listed. Notebook 1.1.1 writes `1.1.1/final/episode_messages.parquet`, `episode_summary.parquet`, and `original_column_dictionary.csv` under the data root.
+
+### Export the WildFeedback figures
+
+Either route saves the executed 1.1.3 notebook under `../steering-work/executed/`. Export its stored PNG and SVG figures:
+
+```sh
+python scripts/export_figures.py ../steering-work/executed/1.1.3_Statistical_Analysis_Visual_Exploration_of_WildFeedback.executed.ipynb --output-dir ../steering-work/figures
+```
+
+Keep executed notebooks private because their outputs can contain conversation rows.
 
 Use `--dry-run` to preview the notebook order and `--timeout` to change the per-cell limit. For `2.5.1`, pass the exact filename to select the current combined detector, the standalone review utility, or one of the historical split snapshots. [Notebook runner](scripts/run_notebooks.py) · [Dependency profiles](docs/environments.md) · [Report results and figure code](docs/figures.md)
 
@@ -50,14 +92,14 @@ Use `--dry-run` to preview the notebook order and `--timeout` to change the per-
 | 2 Classifiers and inference | Restore the approved `1.4.2/final/` release and `1.4.1/final/episode_history.parquet`. For classical training, the hash of `classical_modeling.parquet` must match `modeling_handoff_manifest.json`. Use the matching dependency profile before starting the kernel. ModernBERT training may require a compatible GPU and the corresponding PyTorch environment. The 2.4.1 packaging notebook generates the inference handoff used by later stages. |
 | 3 Episode sequence analysis | Use the approved steering and feedback inference outputs and episode source artifacts named in the notebooks, starting at 3.1.1. |
 
-Record both WildChat sources in the same lock file when preparing linkage inputs. The 1.2.1 notebook also needs approved linkage decisions and a separate environment. [WildChat linkage dependencies](requirements/wildchat-linkage.txt)
+For historical WildChat reproduction, use the team's approved linkage releases and source revisions. When preparing approved linkage inputs, record both WildChat sources in the same lock file and pass it with `--dataset-lock`. The 1.2.1 notebook also needs approved linkage decisions and a separate environment. [WildChat linkage dependencies](requirements/wildchat-linkage.txt)
 
 ```bash
 python scripts/download_data.py wildchat-1m --lock ../steering-work/datasets.lock.json
 python scripts/download_data.py wildchat-4.8m --lock ../steering-work/datasets.lock.json
 ```
 
-The public notebook snapshots include placeholders for restricted source blocks. To replay those cells, open the corresponding original in the authorized Deepnote project or export it privately and pass its folder with `--notebooks-dir`. Select privately exported notebooks by filename. For 2.3.1–2.3.3, also restore `steering_taxonomy_1_3.py` from the approved release and make its folder importable in the kernel. The GitHub notebooks resolve stage paths from `--data-root`. For privately restored originals, use their recorded workspace configuration. Match input releases, package versions, seeds, and split assignments before comparing results. [Notebook index and restricted block locations](notebooks/README.md)
+For any notebook marked as restricted in the index, use its approved output release or run the corresponding original in an authorized workspace. To run a privately exported original, pass its folder with `--notebooks-dir` and select it by filename. For 2.3.1–2.3.3, also restore `steering_taxonomy_1_3.py` from the approved release and make its folder importable in the kernel. For the optional Label Studio upload in 1.3.3, set `LABEL_STUDIO_API_KEY` in the environment. The GitHub notebooks resolve stage paths from `--data-root`. Privately restored originals use their recorded workspace configuration. Match input releases, package versions, seeds, and split assignments before comparing results. [Notebook index and restricted block locations](notebooks/README.md)
 
 Install the stage profile listed in the environment guide before running later notebooks. [Environment guide](docs/environments.md)
 

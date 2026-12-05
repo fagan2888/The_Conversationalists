@@ -71,23 +71,24 @@ def read_dataset_lock(path):
 
 
 def dataset_lock_cell(revisions):
-    """Pin repositories without changing the split or config arguments."""
+    """Pin Hub metadata and dataset loads without changing split or config."""
     return f"""# Dataset revisions supplied by run_notebooks.py
 from functools import wraps as _reproduction_wraps
 from inspect import signature as _reproduction_signature
 
 import datasets as _reproduction_datasets
+from huggingface_hub import HfApi as _reproduction_HfApi
 
 _reproduction_revisions = {revisions!r}
 
 
-def _pin_dataset_revision(function):
+def _pin_dataset_revision(function, repo_argument):
     signature = _reproduction_signature(function)
 
     @_reproduction_wraps(function)
     def pinned(*args, **kwargs):
         bound = signature.bind(*args, **kwargs)
-        repo = bound.arguments.get("path")
+        repo = bound.arguments.get(repo_argument)
         if isinstance(repo, str) and repo in _reproduction_revisions:
             expected = _reproduction_revisions[repo]
             requested = bound.arguments.get("revision")
@@ -107,9 +108,13 @@ for _reproduction_method in ("load_dataset", "load_dataset_builder"):
         _reproduction_datasets,
         _reproduction_method,
         _pin_dataset_revision(
-            getattr(_reproduction_datasets, _reproduction_method)
+            getattr(_reproduction_datasets, _reproduction_method), "path"
         ),
     )
+
+_reproduction_HfApi.dataset_info = _pin_dataset_revision(
+    _reproduction_HfApi.dataset_info, "repo_id"
+)
 """
 
 
@@ -281,4 +286,9 @@ def main():
 
 
 if __name__ == "__main__":
+    if sys.platform == "win32":
+        import asyncio
+
+        # Use a native selector for the Jupyter kernel's ZeroMQ sockets.
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
     sys.exit(main())

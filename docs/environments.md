@@ -9,7 +9,7 @@ to the [notebook runner](../scripts/run_notebooks.py).
 
 | Notebooks | Dependency file | Additional requirements |
 | --- | --- | --- |
-| 1.1.1 and 1.1.3 | [Public WildFeedback](../requirements.txt) | A Hugging Face read token in `HF_TOKEN` and the upstream revision recorded by the download script. |
+| 1.1.1 and 1.1.3 | [Public WildFeedback](../requirements.txt) | The upstream route needs a Hugging Face read token in `HF_TOKEN` and the revision recorded by the download script. Running 1.1.3 from prepared Parquet needs only the two files named in the [README](../README.md#start-with-prepared-wildfeedback-parquet-files). |
 | 1.1.2, 1.1.4, 1.2.2, 1.2.4, 1.3.1–1.3.4, 1.3.6b, 1.3.8, and 1.4 | [Analysis tables](../requirements/analysis-tables.txt) | Restore the upstream stage tables. For 1.3.3, configure a Label Studio service and `LABEL_STUDIO_API_KEY` or use its manual export route. |
 | 1.2.1 | [WildChat linkage](../requirements/wildchat-linkage.txt) | Use a separate environment. The recorded Datasets 5.1.0 requires PyArrow 24 or newer and Hugging Face Hub 1.31 or newer, while the public WildFeedback path uses Datasets 3.6.0, PyArrow 16.1.0, and Hub 0.32.4. [Datasets package metadata](https://pypi.org/pypi/datasets/5.1.0/json) |
 | 1.3.6 and 1.3.7 | [vLLM](../requirements/annotation-vllm.txt) or [Transformers](../requirements/annotation-transformers.txt) | The notebooks select vLLM by default and record vLLM 0.33.0 in 1.3.7. Its CUDA build requires PyTorch 2.14.0 and a separate Linux GPU environment from the ModernBERT stages. The Transformers profile applies when the notebook selects that backend. [vLLM CUDA requirements](https://github.com/vllm-project/vllm/blob/v0.33.0/requirements/cuda.txt) |
