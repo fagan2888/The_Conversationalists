@@ -15,10 +15,10 @@ to the [notebook runner](../scripts/run_notebooks.py).
 | 1.3.6 and 1.3.7 | [vLLM](../requirements/annotation-vllm.txt) or [Transformers](../requirements/annotation-transformers.txt) | The notebooks select vLLM by default and record vLLM 0.33.0 in 1.3.7. Its CUDA build requires PyTorch 2.14.0 and a separate Linux GPU environment from the ModernBERT stages. The Transformers profile applies when the notebook selects that backend. [vLLM CUDA requirements](https://github.com/vllm-project/vllm/blob/v0.33.0/requirements/cuda.txt) |
 | 2.1.1, 2.3.1, 2.3.3, and 2.3.4 | [Classifiers](../requirements/classifiers.txt) | Match the recorded scikit-learn, SciPy, and joblib versions whenever loading saved models. Restore the approved taxonomy variant where the notebook calls for it. |
 | 2.2.1–2.2.3 and 2.3.2 | [ModernBERT](../requirements/modernbert.txt) | The notebook environment records Transformers 5.23.0 and PyTorch 2.6 through 2.11 with a CUDA 12.8 wheel source. Install a platform-compatible PyTorch build and check CUDA before training. [PyTorch installer](https://pytorch.org/get-started/locally/) |
-| 2.4.1 and both 2.5.1 notebooks | [Inference](../requirements/inference.txt) | Restore the approved model bundle and its package versions. Altair and vl-convert regenerate the notebook's vector and static figures. |
+| 2.4.1 and 2.5.1 | [Inference](../requirements/inference.txt) | Restore the approved model bundle and its package versions. Altair and vl-convert regenerate the notebook's vector and static figures. |
 | 3.1.1–3.1.4 and 3.2.2 | [Episode figures](../requirements/episode-figures.txt) | Restore approved input artifacts and original review cells where needed. The 3.1.4 and 3.2.2 source setup used Altair 6.3.0. |
 | 3.2.1 | [Transitions](../requirements/transitions.txt) | NetworkX and Pyvis render transition networks from approved 3.1 outputs. |
-| 3.3.1 | [Prospective outcomes](../requirements/prospective-outcomes.txt) | Restore the approved 3.2.2 feature release and the integrated 1.2.4 data. The current notebook assembles predictors and outlines outcome construction. |
+| 3.3.1–3.4.1 | [Prospective outcomes](../requirements/prospective-outcomes.txt) | Restore the approved upstream releases for prospective data construction, modeling, held-out validation, and recommendation discovery. Match the training versions of model packages when loading serialized artifacts. |
 
 The profiles list the directly used libraries for each group and use the
 notebooks' recorded versions where applicable. A range indicates that the

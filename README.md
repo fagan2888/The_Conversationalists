@@ -39,7 +39,7 @@ python scripts/run_notebooks.py --data-root ../steering-work --kernel steering-r
 
 The runner starts each notebook in the same work directory, in the order listed. The first notebook writes `1.1.1/final/episode_messages.parquet`, `episode_summary.parquet`, and `original_column_dictionary.csv`. The second reads the two Parquet tables and produces the descriptive plots and feedback analyses in the executed notebook. You can start at `1.1.3` if you already have approved copies of those two tables. Executed notebooks are saved under `../steering-work/executed/` by default. Keep that directory private because outputs can contain conversation rows.
 
-Use `--dry-run` to preview the notebook order and `--timeout` to change the per-cell limit. For `2.5.1`, pass the exact filename to select training or validation. [Notebook runner](scripts/run_notebooks.py) · [Dependency profiles](docs/environments.md) · [Report results and figure code](docs/figures.md)
+Use `--dry-run` to preview the notebook order and `--timeout` to change the per-cell limit. For `2.5.1`, pass the exact filename to select the current combined detector, the standalone review utility, or one of the historical split snapshots. [Notebook runner](scripts/run_notebooks.py) · [Dependency profiles](docs/environments.md) · [Report results and figure code](docs/figures.md)
 
 ## Reproduce later stages with approved artifacts
 
