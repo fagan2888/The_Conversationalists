@@ -2,6 +2,14 @@
 
 We study how people steer conversations with language models, how those steering behaviors can be classified, and how steering relates to observed satisfaction and dissatisfaction. The numbered notebooks cover data preparation, annotation, classifier development, and episode-level analysis. [Notebook index](notebooks/README.md)
 
+## Run in Deepnote
+
+[Launch the full repository in Deepnote](https://deepnote.com/launch?url=https%3A%2F%2Fgithub.com%2Ffagan2888%2FThe_Conversationalists) to create a project in your own workspace with the notebooks, helper scripts, and dependency files. To open one notebook, choose **Launch** beside its title in the [notebook index](notebooks/README.md#notebooks).
+
+For a first run with public data, start with **1.1.1** to download WildFeedback and prepare the episode tables, then run **1.1.3** to explore them. Use the full repository for this walkthrough so both notebooks share the same files. Follow the [setup instructions](#install-the-public-walkthrough-environment) and [public-data commands](#start-with-the-upstream-wildfeedback-dataset). For a smaller first run, [regenerate the report figures](#regenerate-the-final-capstone-report-figures) from the included aggregate data.
+
+Later stages, including the Companion App, use saved models and intermediate datasets. The [data access guide](data/README.md) lists the releases to restore. Notebooks marked **restricted** in the index also require authorized source cells for a complete run.
+
 ## Get the data
 
 | Public source | What the project uses |
