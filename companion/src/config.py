@@ -20,7 +20,9 @@ LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")
 LLM_API_KEY = os.getenv("GROQ_API_KEY", "")
 
 LLM_TIMEOUT = 60.0
-MAX_COMPLETION_TOKENS = 2048
+# Maximum generated tokens per conversational LLM response.
+# Increased to accommodate longer explanations, code, and tables.
+MAX_COMPLETION_TOKENS = 4096
 
 MODEL_REASONING_EFFORT = {
     "openai/gpt-oss-120b": "low",

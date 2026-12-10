@@ -42,7 +42,7 @@ Each user prompt is registered before generation begins. Turn
 status determines whether a response should be requested, rendered
 from existing history, or recovered after a failure.
 """
-
+import traceback
 from dataclasses import asdict
 
 import streamlit as st
@@ -70,6 +70,11 @@ from src.conversation_state import (
     fail_turn,
 )
 
+from threading import Lock
+
+from src.steering_service import SteeringService
+from src.steering_ui import render_steering_companion
+from src.conversation_state import utc_now
 
 # ============================================================
 # 1. APPLICATION CONFIGURATION
@@ -100,6 +105,27 @@ if not LLM_API_KEY:
     # cannot successfully generate assistant responses.
     st.stop()
 
+# ============================================================
+# SHARED ANALYTICAL RESOURCES
+# ============================================================
+
+@st.cache_resource(show_spinner=False)
+def get_steering_service():
+    """
+    Initialize the frozen classifier once per server cache.
+
+    Streamlit reruns must not repeatedly deserialize the fitted
+    preprocessing pipeline and SVM classifier.
+
+    The cached service is shared across browser sessions, but
+    conversation state and analytical outputs remain specific
+    to each individual session.
+
+    A lock serializes access to the shared inference resource
+    as a precaution during concurrent requests.
+    """
+
+    return SteeringService(), Lock()
 
 # ============================================================
 # 2. INITIALIZE AND RECOVER SESSION STATE
@@ -253,6 +279,25 @@ with control_3:
 
 st.divider()
 
+# ============================================================
+# OPTIONAL DEVELOPER DIAGNOSTICS
+# ============================================================
+
+with st.sidebar:
+
+    st.markdown("### Developer Settings")
+
+    # This control changes presentation only.
+    # Enabling QA must not trigger analytical inference.
+    qa_enabled = st.checkbox(
+        "Developer / QA Mode",
+        value=False,
+        key="developer_qa_mode",
+        help=(
+            "Inspect captured analytical inputs, predictions, "
+            "performance, and research provenance."
+        ),
+    )
 
 # ============================================================
 # 4. MAIN WORKSPACE LAYOUT
@@ -375,6 +420,63 @@ with chat_column:
             # can detect the unfinished generation attempt.
             latest_turn["status"] = "generating"
 
+            # ------------------------------------------------
+            # Execute prediction-time steering analysis
+            # ------------------------------------------------
+
+            # Analyze each user submission once.
+            #
+            # Retrying a failed conversational LLM response
+            # reuses the previously captured steering result
+            # rather than treating the retry as a new user turn.
+            if "steering_analysis" not in latest_turn:
+
+                try:
+
+                    # Retrieve the cached analytical service.
+                    service, inference_lock = (
+                        get_steering_service()
+                    )
+
+                    # Protect the shared fitted classifier
+                    # against concurrent inference requests.
+                    with inference_lock:
+
+                        analysis = service.analyze_turn(
+                            state,
+                            latest_turn["turn_id"],
+                        )
+
+                    # Record when this analytical result was
+                    # captured for subsequent QA inspection.
+                    analysis["captured_at"] = utc_now()
+
+                    # Retain the actual prediction-time inputs
+                    # and outputs in the existing turn record.
+                    latest_turn["steering_analysis"] = analysis
+
+                except Exception as exc:
+
+                    # Steering inference is advisory.
+                    # Its failure must not prevent the user
+                    # from receiving an ordinary LLM response.
+                    #
+                    # Store an explicit failure state rather
+                    # than fabricating negative predictions.
+
+                    # Print the complete exception traceback to the backend
+                    # terminal for local development and troubleshooting.
+                    # Do not expose detailed exceptions in the user interface.
+                    traceback.print_exc()
+
+                    latest_turn["steering_analysis"] = {
+                        "prediction": {
+                            "inference_status": "failed",
+                        },
+                        "error_type": type(exc).__name__,
+                        "captured_at": utc_now(),
+                    }
+
             # The provider updates this object incrementally
             # while streaming the assistant response.
             metadata = ResponseMetadata()
@@ -454,6 +556,11 @@ with chat_column:
                 # Preserve the original prompt and turn identity.
                 # Present a concise error rather than exposing
                 # potentially sensitive provider exception details.
+
+                # Retain the underlying analytical error in backend logs
+                # while allowing conversational generation to continue.
+                traceback.print_exc()
+
                 #
                 # A failed API request is not an analytical
                 # indication of user dissatisfaction.
@@ -555,112 +662,17 @@ with chat_column:
 # 6. STEERING COMPANION WORKSPACE
 # ============================================================
 
-# This panel is deliberately separated from conversational
-# response generation.
+# Delegate analytical presentation to a dedicated UI module.
 #
-# Future integrations will analyze the current analytical
-# task and offer advisory recommendations without altering
-# the user's submitted prompt or the underlying LLM request.
+# The presentation layer reads captured analytical results
+# from conversation state. It never triggers inference.
+
 with companion_column:
 
-    st.subheader("Steering Companion")
-
-    # Development-stage placeholder. Do not display synthetic
-    # steering predictions or fabricated analytical scores.
-    st.info(
-        "Steering analytics and recommendation guidance "
-        "will be integrated here."
+    render_steering_companion(
+        state,
+        qa_enabled=qa_enabled,
     )
-
-    # --------------------------------------------------------
-    # 6.1 Task-level summary metrics
-    # --------------------------------------------------------
-
-    metric_1, metric_2 = st.columns(2)
-
-    # Display the human-readable current task sequence.
-    metric_1.metric(
-        "Task",
-        state["task_number"],
-    )
-
-    # Count registered user turns within the active task.
-    # Unlike conversation-level history, this count resets
-    # when the user starts a new analytical task.
-    metric_2.metric(
-        "Task turns",
-        len(current_task_turns(state)),
-    )
-
-    st.divider()
-
-    # --------------------------------------------------------
-    # 6.2 Steering profile
-    # --------------------------------------------------------
-
-    # Future integration:
-    # Display the cumulative profile of the eight steering
-    # tactics and compare task-relative densities against
-    # the frozen historical reference benchmarks.
-    st.markdown("**Steering Profile**")
-
-    st.caption(
-        "Reserved for the eight steering tactics "
-        "and historical reference benchmarks."
-    )
-
-    st.divider()
-
-    # --------------------------------------------------------
-    # 6.3 Steering trajectory
-    # --------------------------------------------------------
-
-    # Future integration:
-    # Visualize how steering behavior evolves across the
-    # successive turns of the current analytical task.
-    st.markdown("**Steering Trajectory**")
-
-    st.caption(
-        "Reserved for longitudinal steering behavior."
-    )
-
-    st.divider()
-
-    # --------------------------------------------------------
-    # 6.4 Conversational diagnostics
-    # --------------------------------------------------------
-
-    # Future integration:
-    # Display Aggravation and supported behavioral patterns
-    # using the frozen analytical methodologies developed
-    # during the preceding research phases.
-    #
-    # Technical API failures must remain separate from these
-    # behavioral measurements.
-    st.markdown("**Conversational Diagnostics**")
-
-    st.caption(
-        "Reserved for Aggravation and behavioral patterns."
-    )
-
-    st.divider()
-
-    # --------------------------------------------------------
-    # 6.5 Adaptive recommendation guidance
-    # --------------------------------------------------------
-
-    # Future integration:
-    # Present recommendations selected by the operational
-    # recommendation engine.
-    #
-    # Guidance remains advisory. The user retains control
-    # over whether to adopt, edit, or dismiss a recommendation.
-    st.markdown("**Suggested Next Step**")
-
-    st.caption(
-        "Reserved for evidence-informed recommendations."
-    )
-
 
 # ============================================================
 # 7. DEVELOPMENT DIAGNOSTICS
@@ -674,96 +686,98 @@ with companion_column:
 # production observability or research event logging.
 with st.sidebar:
 
-    st.header("Session Diagnostics")
+    if qa_enabled:
 
-    # --------------------------------------------------------
-    # 7.1 Provider and model configuration
-    # --------------------------------------------------------
+        st.header("Session Diagnostics")
 
-    st.caption(f"Provider: {LLM_PROVIDER}")
-    st.caption(f"Model: {MODEL_DISPLAY_NAME}")
+        # --------------------------------------------------------
+        # 7.1 Provider and model configuration
+        # --------------------------------------------------------
 
-    # --------------------------------------------------------
-    # 7.2 Completed conversation exchanges
-    # --------------------------------------------------------
+        st.caption(f"Provider: {LLM_PROVIDER}")
+        st.caption(f"Model: {MODEL_DISPLAY_NAME}")
 
-    # Exclude pending, interrupted, and failed exchanges from
-    # successful response counts and performance summaries.
-    completed_turns = [
-        turn
-        for turn in state["turns"]
-        if turn["status"] == "complete"
-    ]
+        # --------------------------------------------------------
+        # 7.2 Completed conversation exchanges
+        # --------------------------------------------------------
 
-    st.metric(
-        "Completed exchanges",
-        len(completed_turns),
-    )
+        # Exclude pending, interrupted, and failed exchanges from
+        # successful response counts and performance summaries.
+        completed_turns = [
+            turn
+            for turn in state["turns"]
+            if turn["status"] == "complete"
+        ]
 
-    # --------------------------------------------------------
-    # 7.3 Most recent successful inference
-    # --------------------------------------------------------
-
-    if completed_turns:
-
-        # Retrieve technical metadata from the most recent
-        # successfully completed exchange.
-        metadata = (
-            completed_turns[-1]["response_metadata"] or {}
-        )
-
-        latency = metadata.get("latency_seconds")
-        first_token = metadata.get("time_to_first_token")
-        tokens = metadata.get("total_tokens")
-
-        # Total elapsed response generation time.
-        # Report unavailable measurements explicitly rather
-        # than presenting misleading zero values.
         st.metric(
-            "Last response latency",
-            f"{latency:.3f} s"
-            if latency is not None
-            else "Unavailable",
+            "Completed exchanges",
+            len(completed_turns),
         )
 
-        # Time until the first visible assistant text.
-        # This is distinct from total generation latency.
-        st.metric(
-            "Time to first text",
-            f"{first_token:.3f} s"
-            if first_token is not None
-            else "Unavailable",
-        )
+        # --------------------------------------------------------
+        # 7.3 Most recent successful inference
+        # --------------------------------------------------------
 
-        # Provider-reported input and completion token usage.
-        # This supports validation of free-tier consumption.
-        st.metric(
-            "Last response tokens",
-            tokens if tokens is not None else "Unavailable",
-        )
+        if completed_turns:
 
-        # Display the model identifier actually reported by
-        # the provider for this completed request.
-        st.caption(
-            f"Returned model: {metadata.get('model', 'Unknown')}"
-        )
+            # Retrieve technical metadata from the most recent
+            # successfully completed exchange.
+            metadata = (
+                completed_turns[-1]["response_metadata"] or {}
+            )
 
-    # --------------------------------------------------------
-    # 7.4 State identifiers
-    # --------------------------------------------------------
+            latency = metadata.get("latency_seconds")
+            first_token = metadata.get("time_to_first_token")
+            tokens = metadata.get("total_tokens")
 
-    # Expose identifiers during development to verify that
-    # conversation and task boundaries behave as intended.
-    #
-    # Collapse these by default to reduce interface clutter.
-    # API credentials and other secrets are never displayed.
-    with st.expander("Identifiers"):
+            # Total elapsed response generation time.
+            # Report unavailable measurements explicitly rather
+            # than presenting misleading zero values.
+            st.metric(
+                "Last response latency",
+                f"{latency:.3f} s"
+                if latency is not None
+                else "Unavailable",
+            )
 
-        st.caption("Session ID")
-        st.code(state["session_id"])
+            # Time until the first visible assistant text.
+            # This is distinct from total generation latency.
+            st.metric(
+                "Time to first text",
+                f"{first_token:.3f} s"
+                if first_token is not None
+                else "Unavailable",
+            )
 
-        st.caption("Conversation ID")
-        st.code(state["conversation_id"])
+            # Provider-reported input and completion token usage.
+            # This supports validation of free-tier consumption.
+            st.metric(
+                "Last response tokens",
+                tokens if tokens is not None else "Unavailable",
+            )
 
-        st.caption("Current task ID")
-        st.code(state["task_id"])
+            # Display the model identifier actually reported by
+            # the provider for this completed request.
+            st.caption(
+                f"Returned model: {metadata.get('model', 'Unknown')}"
+            )
+
+        # --------------------------------------------------------
+        # 7.4 State identifiers
+        # --------------------------------------------------------
+
+        # Expose identifiers during development to verify that
+        # conversation and task boundaries behave as intended.
+        #
+        # Collapse these by default to reduce interface clutter.
+        # API credentials and other secrets are never displayed.
+        with st.expander("Identifiers"):
+
+            st.caption("Session ID")
+            st.code(state["session_id"])
+
+            st.caption("Conversation ID")
+            st.code(state["conversation_id"])
+
+            st.caption("Current task ID")
+            st.code(state["task_id"])
