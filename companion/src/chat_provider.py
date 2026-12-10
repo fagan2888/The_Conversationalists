@@ -30,6 +30,8 @@ from .config import (
     LLM_MODEL,
     LLM_TIMEOUT,
     MAX_COMPLETION_TOKENS,
+    MAX_CONTEXT_EXCHANGES,
+    MAX_CONTEXT_BYTES,
     MODEL_REASONING_EFFORT,
     SYSTEM_PROMPT,
 )
@@ -74,7 +76,14 @@ class ResponseMetadata:
     # Provider-reported reason for terminating generation.
     # For example, "stop" or "length".
     finish_reason: str | None = None
-
+    # POC context-management diagnostics.
+    # Preserve the distinction between stored conversation
+    # history and the context transmitted to the hosted LLM.
+    total_history_messages: int | None = None
+    transmitted_history_messages: int | None = None
+    omitted_history_messages: int | None = None
+    transmitted_content_bytes: int | None = None
+    context_reduced: bool = False
 
 # ============================================================
 # Hosted LLM provider
@@ -166,20 +175,64 @@ class ChatProvider:
         """
 
         # ----------------------------------------------------
-        # Construct conversational context
+        # Construct bounded POC conversational context
         # ----------------------------------------------------
 
-        # Prepend the application-level system instruction.
+        # Restrict only the context transmitted to Groq.
+        # The complete stored conversation remains available
+        # to the transcript and all analytical services.
+
+        max_messages = (MAX_CONTEXT_EXCHANGES * 2) + 1
+
+        bounded_history = history[-max_messages:]
+
+        system_bytes = len(SYSTEM_PROMPT.encode("utf-8"))
+
+        def context_bytes():
+            """Estimate request content size conservatively."""
+            return system_bytes + sum(
+                len(message["content"].encode("utf-8"))
+                for message in bounded_history
+            )
+
+        # Remove oldest complete exchanges until the context
+        # fits within the configured POC content budget.
         #
-        # The user prompt and previous conversation messages are
-        # passed through without rewriting or adding steering
-        # recommendations.
+        # Always preserve the current user prompt.
+
+        while (
+                len(bounded_history) > 1
+                and context_bytes() > MAX_CONTEXT_BYTES
+        ):
+            bounded_history = bounded_history[2:]
+
+        # Capture context-management provenance for QA.
+
+        metadata.total_history_messages = len(history)
+
+        metadata.transmitted_history_messages = len(
+            bounded_history
+        )
+
+        metadata.omitted_history_messages = (
+                len(history) - len(bounded_history)
+        )
+
+        metadata.context_reduced = (
+                metadata.omitted_history_messages > 0
+        )
+
+        metadata.transmitted_content_bytes = context_bytes()
+
+        # Preserve the existing system instruction and
+        # transmit the bounded conversational history.
+
         messages = [
             {
                 "role": "system",
                 "content": SYSTEM_PROMPT,
             },
-            *history,
+            *bounded_history,
         ]
 
         # ----------------------------------------------------

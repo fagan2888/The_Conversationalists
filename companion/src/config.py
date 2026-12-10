@@ -22,7 +22,15 @@ LLM_API_KEY = os.getenv("GROQ_API_KEY", "")
 LLM_TIMEOUT = 60.0
 # Maximum generated tokens per conversational LLM response.
 # Increased to accommodate longer explanations, code, and tables.
-MAX_COMPLETION_TOKENS = 4096
+# POC completion budget to support extended conversations
+# within the Groq free-tier token allowance.
+MAX_COMPLETION_TOKENS = 1024
+
+# Maximum preceding exchanges transmitted to the hosted LLM.
+MAX_CONTEXT_EXCHANGES = 3
+
+# Conservative input-content budget, including the system prompt.
+MAX_CONTEXT_BYTES = 6000
 
 MODEL_REASONING_EFFORT = {
     "openai/gpt-oss-120b": "low",

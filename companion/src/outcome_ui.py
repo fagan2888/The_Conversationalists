@@ -59,34 +59,40 @@ def _format(value):
 
 def render_outcome_overview(state: dict):
     """
-    Display the latest outcomes for the active analytical task.
+    Render compact conversational outcome measurements.
 
-    Keep this overview compact to preserve vertical space.
-    Detailed evidence is available through Developer QA Mode.
+    HIGH-LEVEL OVERVIEW
+    -------------------
+    Present the most recent stored DSAT and Aggravation
+    measurements for the active analytical task.
+
+    Detailed methodological explanations are accessible
+    through metric tooltips rather than permanent captions.
+
+    No measurements are recalculated during rendering.
+    Missing observations remain distinct from zero.
     """
-
-    st.markdown("**Conversational Outcomes**")
 
     task_turns = current_task_turns(state)
 
-    # A new task must not inherit earlier task measurements.
+    st.markdown("**Conversational Outcomes**")
+
     if not task_turns:
 
-        st.caption(
-            "Available after the first submitted prompt."
-        )
-
+        st.caption("Awaiting first prompt.")
         return
 
     latest = task_turns[-1]
 
     dsat = latest.get("dsat_analysis") or {}
 
-    aggravation = latest.get("aggravation_analysis") or {}
+    aggravation = latest.get(
+        "aggravation_analysis"
+    ) or {}
 
-    # --------------------------------------------------------
-    # 2.1 Determine measurement availability
-    # --------------------------------------------------------
+    # ========================================================
+    # 1. RETRIEVE VALIDATED STORED MEASUREMENTS
+    # ========================================================
 
     dsat_score = (
         dsat.get("dsat_score")
@@ -100,55 +106,86 @@ def render_outcome_overview(state: dict):
         else None
     )
 
-    # --------------------------------------------------------
-    # 2.2 Display compact outcome measurements
-    # --------------------------------------------------------
+    # ========================================================
+    # 2. DISPLAY COMPACT SIDE-BY-SIDE METRICS
+    # ========================================================
 
-    col_1, col_2 = st.columns(2)
-
-    col_1.metric(
-        "DSAT",
-        _format(dsat_score),
-        help=(
-            "Model-derived score for expressed dissatisfaction "
-            "in the current user prompt."
-        ),
+    dsat_column, aggravation_column = st.columns(
+        2,
+        gap="xsmall",
     )
 
-    col_2.metric(
-        "Aggravation",
-        _format(aggravation_score),
-        help=(
-            "Mean observed DSAT score across the current "
-            "and immediately preceding task turns."
-        ),
-    )
+    with dsat_column:
 
-    # Do not imply that an absence of detected dissatisfaction
-    # constitutes evidence of satisfaction.
+        st.metric(
+            "DSAT",
+            (
+                f"{dsat_score:.3f}"
+                if dsat_score is not None
+                else "Unavailable"
+            ),
+            help=(
+                "Detector-derived score for expressed "
+                "dissatisfaction in the current user prompt. "
+                "It is a restricted feedback signal, not "
+                "a measure of actual user satisfaction. "
+                "Absence of detected dissatisfaction does "
+                "not establish satisfaction."
+            ),
+        )
+
+    with aggravation_column:
+
+        st.metric(
+            "Aggravation",
+            (
+                f"{aggravation_score:.3f}"
+                if aggravation_score is not None
+                else "Unavailable"
+            ),
+            help=(
+                "Mean of available DSAT scores across the "
+                "current and immediately preceding user "
+                "turns within the active task. This is a "
+                "detector-derived measure, not an assessment "
+                "of the user's emotional state."
+            ),
+        )
+
+    # ========================================================
+    # 3. COMPACT DETECTOR STATUS
+    # ========================================================
+
+    # Retain uncertainty and availability information.
+    # Never interpret a negative detection as satisfaction.
+
     if dsat_score is None:
 
-        st.caption("DSAT observation unavailable.")
+        st.caption("DSAT measurement unavailable.")
 
-    elif dsat.get("dsat_pred"):
+    elif dsat.get("dsat_pred") == 1:
 
-        st.caption("Expressed dissatisfaction detected.")
+        status = "Expressed dissatisfaction detected."
+
+        if dsat.get("dsat_uncertain"):
+
+            status += " Near threshold."
+
+        st.caption(status)
+
+    elif dsat.get("dsat_pred") == 0:
+
+        status = "No dissatisfaction detected."
+
+        if dsat.get("dsat_uncertain"):
+
+            status += " Near threshold."
+
+        st.caption(status)
 
     else:
 
-        st.caption("No expressed dissatisfaction detected.")
-
-    if dsat.get("dsat_uncertain"):
-
-        st.caption(
-            "Advisory: score is near the detection threshold."
-        )
-
-    st.caption(
-        "Restricted feedback signal; not a measure "
-        "of actual user satisfaction."
-    )
-
+        st.caption("DSAT classification unavailable.")
 
 # ============================================================
 # 3. READ-ONLY OUTCOME QA DIAGNOSTICS

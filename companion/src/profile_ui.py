@@ -149,21 +149,22 @@ def _available_benchmark_service():
 
 def _style_chart(chart, height):
     """
-    Apply compact, application-specific chart styling.
+    Apply compact and consistent chart typography.
 
-    Preserve Streamlit's active light or dark theme rather
-    than applying the notebook theme's fixed white background.
-
-    Semantic data colors are assigned explicitly by each chart.
+    Retain Streamlit's active light/dark theme and use
+    a browser-safe sans-serif fallback when the branded
+    Lato font is not locally available.
     """
 
     return (
         chart
         .properties(height=height)
-        .configure_view(stroke=None)
+        .configure_view(
+            stroke=None,
+        )
         .configure_axis(
-            labelFont=DEFAULT_FONT,
-            titleFont=DEFAULT_FONT,
+            labelFont="sans-serif",
+            titleFont="sans-serif",
             labelFontSize=11,
             titleFontSize=11,
             labelPadding=5,
@@ -172,12 +173,17 @@ def _style_chart(chart, height):
             ticks=False,
         )
         .configure_legend(
-            labelFont=DEFAULT_FONT,
-            titleFont=DEFAULT_FONT,
+            labelFont="sans-serif",
+            titleFont="sans-serif",
             labelFontSize=11,
+            titleFontSize=11,
+            labelLimit=150,
+        )
+        .configure_title(
+            font="sans-serif",
+            fontSize=13,
         )
     )
-
 
 def _show_chart(chart, height):
     """Render a compact responsive Altair visualization."""
@@ -276,7 +282,11 @@ def _select_reference(key):
 # 5. CUMULATIVE STEERING PROFILE
 # ============================================================
 
-def render_profile(state: dict, display_names: dict):
+def render_profile(
+    state: dict,
+    display_names: dict,
+    qa_enabled: bool = False,
+):
     """
     Compare the current task's cumulative steering profile
     with historical references at the identical turn position.
@@ -316,9 +326,21 @@ def render_profile(state: dict, display_names: dict):
         f"{profile['n_observed_turns']} predictions available"
     )
 
-    population = _select_reference(
-        "profile_reference_population"
-    )
+    # Expose alternative historical populations only
+    # in Developer / QA Mode.
+    if qa_enabled:
+
+        population = _select_reference(
+            "profile_reference_population"
+        )
+
+    else:
+
+        population = PRIMARY_REFERENCE
+
+        st.caption(
+            "Compared with Lower Aggravation conversations"
+        )
 
     service = _available_benchmark_service()
 
@@ -374,6 +396,10 @@ def render_profile(state: dict, display_names: dict):
             "tactic:N",
             title=None,
             sort=TACTIC_ORDER,
+            axis=alt.Axis(
+                labelOverlap=False,
+                labelFontSize=11,
+            ),
         ),
 
     )
@@ -527,10 +553,12 @@ def render_profile(state: dict, display_names: dict):
         frame["reference_eligible"].sum()
     )
 
-    st.caption(
-        f"Eligible historical references: "
-        f"{n_eligible}/{len(STEERING_LABELS)}"
-    )
+    # Expose detailed benchmark coverage in Developer Mode only.
+    if qa_enabled:
+        st.caption(
+            f"Eligible historical references: "
+            f"{n_eligible}/{len(STEERING_LABELS)}"
+        )
 
     if profile["n_available_turns"] == 0:
 
@@ -554,8 +582,393 @@ def render_profile(state: dict, display_names: dict):
 # ============================================================
 # 6. STEERING TRAJECTORY
 # ============================================================
+def _render_employed_trajectory(
+    state: dict,
+    display_names: dict,
+    task_turns: list,
+):
+    """
+    Render the cumulative densities of all employed tactics.
 
-def render_trajectory(state: dict, display_names: dict):
+    HIGH-LEVEL OVERVIEW
+    -------------------
+    Provide an interactive longitudinal view of steering
+    behavior without requiring historical population or
+    individual tactic dropdowns.
+
+    Native Streamlit selection pills allow users to highlight
+    one or more trajectories while muting the remaining lines.
+
+    DATA FLOW
+    ---------
+    Stored steering predictions
+        -> task-relative cumulative snapshots
+        -> identify tactics employed at least once
+        -> construct tactic-specific trajectories
+        -> capture user highlighting selections
+        -> render a combined semantic-color chart.
+
+    INTERACTION
+    -----------
+    - No selection: display all trajectories normally.
+    - Select a tactic: highlight its trajectory.
+    - Select multiple tactics: highlight those trajectories.
+    - Deselect all tactics: restore the original chart.
+
+    INVARIANTS
+    ----------
+    - Never exclude a tactic that has actually been detected.
+    - Never convert missing measurements into zero.
+    - Preserve original task-relative positions.
+    - Use available classifications as the density denominator.
+    - Preserve the established semantic color palette.
+    - Perform no new model inference.
+    - Avoid browser-side Altair selection parameters.
+    """
+
+    # ========================================================
+    # 1. RETRIEVE CUMULATIVE STEERING MEASUREMENTS
+    # ========================================================
+
+    trajectory = trajectory_for_turn(
+        state,
+        task_turns[-1]["turn_id"],
+    )
+
+    latest = trajectory[-1]
+
+    # A tactic is active if it has occurred at least once
+    # anywhere within the current analytical task.
+
+    active_labels = [
+        label
+        for label in STEERING_LABELS
+        if latest["tactics"][label]["count"] > 0
+    ]
+
+    if not active_labels:
+
+        if latest["n_available_turns"] == 0:
+
+            st.caption(
+                "Steering classifications are unavailable."
+            )
+
+        else:
+
+            st.caption(
+                "No steering tactics detected yet."
+            )
+
+        return
+
+    # ========================================================
+    # 2. BUILD LONG-FORM TRAJECTORY DATA
+    # ========================================================
+
+    frames = []
+
+    for label in active_labels:
+
+        rows = []
+
+        for snapshot in trajectory:
+
+            rows.append({
+
+                "position":
+                    snapshot["position"],
+
+                "tactic":
+                    TACTIC_CODES[label],
+
+                "display_name":
+                    display_names.get(label, label),
+
+                "observed":
+                    snapshot["tactics"][label]["density"],
+
+                "count":
+                    snapshot["tactics"][label]["count"],
+
+                "available_predictions":
+                    snapshot["n_available_turns"],
+
+                "prediction_available":
+                    snapshot["prediction_available"],
+            })
+
+        # Assign missing-data segments independently for
+        # each tactic. Preserve genuine gaps in available
+        # cumulative density measurements.
+
+        frames.append(
+            _with_segments(
+                pd.DataFrame(rows),
+                "observed",
+            )
+        )
+
+    frame = pd.concat(
+        frames,
+        ignore_index=True,
+    )
+
+    # Restrict the legend and highlighting controls to
+    # tactics actually employed during the current task.
+
+    active_codes = [
+        TACTIC_CODES[label]
+        for label in active_labels
+    ]
+
+    active_colors = [
+        STEERING_COLORS[label]
+        for label in active_labels
+    ]
+
+    # ========================================================
+    # 3. NATIVE TACTIC HIGHLIGHTING CONTROLS
+    # ========================================================
+
+    # Streamlit manages the selection state independently
+    # of the Altair chart.
+    #
+    # This avoids the browser-side Vega-Lite selection
+    # parameters that caused the previous rendering issue.
+    #
+    # Scope the selection to the active analytical task
+    # so a new task starts with an independent selection.
+
+    selected_codes = st.pills(
+        "Highlight steering tactics",
+        options=active_codes,
+        selection_mode="multi",
+        default=[],
+        key=f"trajectory_highlight_{state['task_id']}",
+        label_visibility="collapsed",
+    )
+
+    # An empty selection means all trajectories are visible
+    # at normal intensity rather than all being muted.
+
+    highlighted_codes = (
+        selected_codes
+        if selected_codes
+        else active_codes
+    )
+
+    # Calculate visual opacity directly in Python.
+    #
+    # These columns affect presentation only. They do not
+    # modify the underlying cumulative steering measurements.
+
+    frame["highlighted"] = frame["tactic"].isin(
+        highlighted_codes
+    )
+
+    frame["outline_opacity"] = frame["highlighted"].map({
+        True: 0.35,
+        False: 0.03,
+    })
+
+    frame["line_opacity"] = frame["highlighted"].map({
+        True: 1.0,
+        False: 0.12,
+    })
+
+    frame["point_opacity"] = frame["highlighted"].map({
+        True: 1.0,
+        False: 0.08,
+    })
+
+    # ========================================================
+    # 4. DEFINE SHARED CHART COORDINATES
+    # ========================================================
+
+    base = alt.Chart(frame).encode(
+
+        x=_turn_axis(latest["position"]),
+
+        y=_density_axis(
+            "observed:Q",
+            "Cumulative density",
+        ),
+
+        detail=[
+            alt.Detail("tactic:N"),
+            alt.Detail("segment:N"),
+        ],
+
+        order=alt.Order("position:Q"),
+
+        tooltip=[
+
+            alt.Tooltip(
+                "display_name:N",
+                title="Tactic",
+            ),
+
+            alt.Tooltip(
+                "position:Q",
+                title="Task turn",
+                format="d",
+            ),
+
+            alt.Tooltip(
+                "observed:Q",
+                title="Cumulative density",
+                format=".1%",
+            ),
+
+            alt.Tooltip(
+                "count:Q",
+                title="Occurrences",
+                format="d",
+            ),
+
+            alt.Tooltip(
+                "available_predictions:Q",
+                title="Available predictions",
+                format="d",
+            ),
+
+            alt.Tooltip(
+                "prediction_available:N",
+                title="Current prediction available",
+            ),
+        ],
+    )
+
+    # Preserve the original semantic colors regardless
+    # of which trajectories are currently highlighted.
+
+    color_encoding = alt.Color(
+
+        "tactic:N",
+
+        title=None,
+
+        scale=alt.Scale(
+            domain=active_codes,
+            range=active_colors,
+        ),
+
+        legend=alt.Legend(
+            orient="top",
+            columns=4,
+            symbolType="stroke",
+        ),
+    )
+
+    # ========================================================
+    # 5. NEUTRAL LINE OUTLINES
+    # ========================================================
+
+    # Neutral outlines preserve visibility of darker
+    # taxonomy colors, particularly navy CTM.
+    #
+    # Opacity is supplied directly by the prepared data.
+    # No interactive Altair parameters are necessary.
+
+    outline = base.mark_line(
+        color=REFERENCE_COLOR,
+        strokeWidth=4,
+    ).encode(
+
+        opacity=alt.Opacity(
+            "outline_opacity:Q",
+            scale=None,
+            legend=None,
+        ),
+    )
+
+    # ========================================================
+    # 6. SEMANTICALLY COLORED TRAJECTORIES
+    # ========================================================
+
+    # Selected tactics retain their full semantic color.
+    # Nonselected tactics remain visible as faint references.
+
+    lines = base.mark_line(
+        strokeWidth=2.5,
+    ).encode(
+
+        color=color_encoding,
+
+        opacity=alt.Opacity(
+            "line_opacity:Q",
+            scale=None,
+            legend=None,
+        ),
+    )
+
+    # ========================================================
+    # 7. MATCHING POINT MARKERS
+    # ========================================================
+
+    # Apply corresponding opacity to point markers so
+    # muted trajectories do not retain prominent points.
+
+    points = base.mark_point(
+        filled=True,
+        size=45,
+        stroke=REFERENCE_COLOR,
+        strokeWidth=0.7,
+    ).encode(
+
+        color=color_encoding,
+
+        opacity=alt.Opacity(
+            "point_opacity:Q",
+            scale=None,
+            legend=None,
+        ),
+    )
+
+    # ========================================================
+    # 8. RENDER THE COMBINED TRAJECTORY
+    # ========================================================
+
+    # Retain the original three-layer chart architecture.
+    # Reduce chart height slightly to accommodate the
+    # native highlighting controls.
+
+    chart = (
+        outline + lines + points
+    ).resolve_scale(
+        opacity="independent",
+    )
+
+    _show_chart(
+        chart,
+        250,
+    )
+
+    st.caption(
+        "Select tactics to highlight. "
+        "Deselect all to restore every line."
+    )
+
+    # ========================================================
+    # 9. MEASUREMENT COVERAGE
+    # ========================================================
+
+    # Missing current classifications do not invalidate
+    # previously accumulated available measurements.
+
+    if latest["n_unavailable_turns"] > 0:
+
+        st.caption(
+            f"{latest['n_available_turns']}/"
+            f"{latest['n_observed_turns']} "
+            "predictions available."
+        )
+def render_trajectory(
+    state: dict,
+    display_names: dict,
+    qa_enabled: bool = False,
+):
     """
     Display one selected tactic's cumulative density across
     the current task, with position-matched historical context.
@@ -577,16 +990,47 @@ def render_trajectory(state: dict, display_names: dict):
 
         return
 
+    # Ordinary users receive the combined trajectory
+    # without additional analytical configuration.
+
+    if not qa_enabled:
+        _render_employed_trajectory(
+            state,
+            display_names,
+            task_turns,
+        )
+
+        return
+
+    # Developer / QA Mode additionally supports focused
+    # historical comparisons for individual tactics.
+
     label = st.selectbox(
         "Steering tactic",
-        options=STEERING_LABELS,
+        options=[
+            "all_employed",
+            *STEERING_LABELS,
+        ],
         format_func=lambda item: (
-            f"{TACTIC_CODES[item]} · "
-            f"{display_names.get(item, item)}"
+            "All employed tactics"
+            if item == "all_employed"
+            else (
+                f"{TACTIC_CODES[item]} · "
+                f"{display_names.get(item, item)}"
+            )
         ),
-        index=2,
+        index=0,
         key="trajectory_tactic",
     )
+
+    if label == "all_employed":
+        _render_employed_trajectory(
+            state,
+            display_names,
+            task_turns,
+        )
+
+        return
 
     population = _select_reference(
         "trajectory_reference_population"
@@ -860,71 +1304,122 @@ def render_outcome_trajectory(state: dict):
         int(frame["position"].max())
     )
 
-    layers = []
+    # ========================================================
+    # BUILD INDEPENDENT OUTCOME SERIES
+    # ========================================================
 
-    # Use separate series with independently assigned
-    # missing-data segments. Missing DSAT does not necessarily
-    # imply missing Aggravation.
+    # Convert the two stored measurements into a long-form
+    # chart dataset. Assign missing-data segments separately
+    # to preserve gaps in each outcome series.
 
-    for field, color in (
-        ("DSAT", DSAT_COLOR),
-        ("Aggravation", AGGRAVATION_COLOR),
-    ):
+    frames = []
 
-        layer = (
-            alt.Chart(
-                _with_segments(frame, field)
-            )
-            .mark_line(
-                color=color,
-                strokeWidth=2.5,
-                point=True,
-            )
-            .encode(
+    for field in ("DSAT", "Aggravation"):
+        series = frame[
+            ["position", field]
+        ].copy()
 
-                x=x,
+        series = series.rename(
+            columns={field: "score"}
+        )
 
-                y=alt.Y(
-                    f"{field}:Q",
-                    title="Detector-derived score",
-                    scale=alt.Scale(domain=[0, 1]),
-                    axis=alt.Axis(format=".2f"),
-                ),
+        series["outcome"] = field
 
-                detail="segment:N",
-
-                tooltip=[
-                    alt.Tooltip(
-                        "position:Q",
-                        title="Task turn",
-                        format="d",
-                    ),
-                    alt.Tooltip(
-                        f"{field}:Q",
-                        title=field,
-                        format=".3f",
-                    ),
-                ],
+        frames.append(
+            _with_segments(
+                series,
+                "score",
             )
         )
 
-        layers.append(layer)
-
-    _show_chart(
-        alt.layer(*layers),
-        155,
+    chart_frame = pd.concat(
+        frames,
+        ignore_index=True,
     )
 
-    st.markdown(
-        f":red[DSAT] — coral · "
-        f":blue[Aggravation] — blue"
+    # ========================================================
+    # SHARED COORDINATES AND SEMANTIC COLORS
+    # ========================================================
+
+    base = alt.Chart(chart_frame).encode(
+
+        x=x,
+
+        y=alt.Y(
+            "score:Q",
+            title="Score",
+            scale=alt.Scale(domain=[0, 1]),
+            axis=alt.Axis(format=".2f"),
+        ),
+
+        color=alt.Color(
+            "outcome:N",
+            title=None,
+            scale=alt.Scale(
+                domain=["DSAT", "Aggravation"],
+                range=[
+                    DSAT_COLOR,
+                    AGGRAVATION_COLOR,
+                ],
+            ),
+            legend=alt.Legend(
+                orient="top",
+                direction="horizontal",
+                symbolType="stroke",
+            ),
+        ),
+
+        detail=[
+            alt.Detail("outcome:N"),
+            alt.Detail("segment:N"),
+        ],
+
+        order=alt.Order("position:Q"),
+
+        tooltip=[
+            alt.Tooltip(
+                "outcome:N",
+                title="Measurement",
+            ),
+            alt.Tooltip(
+                "position:Q",
+                title="Task turn",
+                format="d",
+            ),
+            alt.Tooltip(
+                "score:Q",
+                title="Score",
+                format=".3f",
+            ),
+        ],
+    )
+
+    # ========================================================
+    # RENDER LINES AND MATCHING POINT MARKERS
+    # ========================================================
+
+    # Both layers inherit the same semantic color scale.
+    # This prevents the Streamlit theme from assigning
+    # an unrelated default color to the point markers.
+
+    lines = base.mark_line(
+        strokeWidth=2.5,
+    )
+
+    points = base.mark_point(
+        filled=True,
+        size=40,
+    )
+
+    _show_chart(
+        lines + points,
+        220,
     )
 
     st.caption(
-        "Aggravation is the mean of available DSAT scores "
-        "across the current and immediately preceding turns."
+        "Aggravation: trailing two-turn mean of "
+        "available DSAT scores."
     )
-
 
 # ============================================================
 # 8. HISTORICAL PREFIX QA DIAGNOSTICS

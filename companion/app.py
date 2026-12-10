@@ -666,9 +666,56 @@ with chat_column:
                     #
                     # No steering predictions or recommendations
                     # are added to the LLM request.
+                    # =====================================================
+                    # POC LLM CONTEXT MANAGEMENT
+                    # =====================================================
+                    #
+                    # Bound the context transmitted to the hosted LLM to
+                    # support extended conversations within free-tier limits.
+                    #
+                    # Preserve the complete local conversation and all
+                    # analytical history. Only the provider request is reduced.
+
+                    full_history = build_llm_history(state)
+
+                    # Retain up to three preceding user-assistant exchanges
+                    # plus the current user prompt.
+                    llm_history = full_history[-7:]
+
+                    # Use a conservative byte budget without introducing
+                    # an additional tokenizer dependency.
+                    #
+                    # Remove the oldest complete exchange when necessary.
+                    # Never truncate or discard the current user prompt.
+                    while (
+                            len(llm_history) > 1
+                            and sum(
+                        len(message["content"].encode("utf-8"))
+                        for message in llm_history
+                    ) > 6000
+                    ):
+                        llm_history = llm_history[2:]
+
+                    # Retain lightweight provenance for subsequent QA.
+                    latest_turn["llm_context_metadata"] = {
+                        "policy": "poc_bounded_context_v1",
+                        "total_messages": len(full_history),
+                        "transmitted_messages": len(llm_history),
+                        "omitted_messages": (
+                                len(full_history) - len(llm_history)
+                        ),
+                        "context_reduced": (
+                                len(llm_history) < len(full_history)
+                        ),
+                        "transmitted_content_bytes": sum(
+                            len(message["content"].encode("utf-8"))
+                            for message in llm_history
+                        ),
+                    }
+
                     response = st.write_stream(
                         provider.stream_response(
-                            build_llm_history(state),
+                            llm_history,
                             metadata,
                         )
                     )
@@ -846,6 +893,7 @@ with companion_column:
     with st.container(
             height=COMPANION_HEIGHT,
             border=True,
+            gap="xsmall",
     ):
         render_steering_companion(
             state,
