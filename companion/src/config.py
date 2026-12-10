@@ -1,0 +1,45 @@
+"""
+Application configuration and environment management.
+"""
+
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+load_dotenv(dotenv_path=PROJECT_ROOT / ".env")
+
+
+APP_NAME = "Conversational Steering Companion"
+
+LLM_PROVIDER = "Groq"
+LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")
+LLM_API_KEY = os.getenv("GROQ_API_KEY", "")
+
+LLM_TIMEOUT = 60.0
+MAX_COMPLETION_TOKENS = 2048
+
+MODEL_REASONING_EFFORT = {
+    "openai/gpt-oss-120b": "low",
+    "openai/gpt-oss-20b": "low",
+    "qwen/qwen3.8-27b": "none",
+}
+
+MODEL_NAMES = {
+    "openai/gpt-oss-120b": "GPT-OSS-120B",
+    "openai/gpt-oss-20b": "GPT-OSS-20B",
+    "qwen/qwen3.8-27b": "Qwen3.8-27B",
+}
+
+MODEL_DISPLAY_NAME = MODEL_NAMES.get(LLM_MODEL, LLM_MODEL)
+
+SYSTEM_PROMPT = (
+    f"You are a general-purpose conversational AI assistant "
+    f"powered by {MODEL_DISPLAY_NAME}. "
+    "Help users accomplish their tasks accurately and effectively. "
+    "Follow their instructions and acknowledge uncertainty "
+    "when appropriate."
+)
