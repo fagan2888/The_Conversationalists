@@ -76,6 +76,14 @@ from src.steering_service import SteeringService
 from src.steering_ui import render_steering_companion
 from src.conversation_state import utc_now
 
+from time import perf_counter
+
+from src.dsat_service import DSATService
+
+from src.aggravation import (
+    verify_specification,
+    aggravation_for_turn,
+)
 # ============================================================
 # 1. APPLICATION CONFIGURATION
 # ============================================================
@@ -127,6 +135,35 @@ def get_steering_service():
 
     return SteeringService(), Lock()
 
+# ============================================================
+# CACHED CONVERSATIONAL OUTCOME RESOURCES
+# ============================================================
+
+@st.cache_resource(show_spinner=False)
+def get_dsat_service():
+    """
+    Load and verify the frozen FBK-03 feedback detector.
+
+    Reuse the fitted model across Streamlit reruns and sessions.
+    The lock protects shared inference during concurrent requests.
+
+    Conversation-specific predictions are never stored in this
+    shared resource.
+    """
+
+    return DSATService(), Lock()
+
+
+@st.cache_resource(show_spinner=False)
+def get_aggravation_specification():
+    """
+    Verify the published 3.1.2 measurement specification once.
+
+    Keep specification verification separate from DSAT loading
+    so that a measurement failure does not disable the detector.
+    """
+
+    return verify_specification()
 # ============================================================
 # 2. INITIALIZE AND RECOVER SESSION STATE
 # ============================================================
@@ -303,6 +340,19 @@ with st.sidebar:
 # 4. MAIN WORKSPACE LAYOUT
 # ============================================================
 
+# Shared vertical workspace constraint.
+#
+# Desktop workspace dimensions.
+# The Companion extends to the bottom of the prompt composer,
+# rather than stopping at the bottom of the chat transcript.
+
+CHAT_TRANSCRIPT_HEIGHT = 550
+PROMPT_COMPOSER_ALLOWANCE = 70
+
+COMPANION_HEIGHT = (
+    CHAT_TRANSCRIPT_HEIGHT + PROMPT_COMPOSER_ALLOWANCE
+)
+
 # Allocate approximately 60% of the workspace to the
 # conversational interface and 40% to the Steering Companion.
 #
@@ -323,7 +373,7 @@ with chat_column:
     # conversations do not continually push the prompt
     # composer farther down the page.
     transcript = st.container(
-        height=550,
+        height=CHAT_TRANSCRIPT_HEIGHT,
         border=True,
     )
 
@@ -476,6 +526,120 @@ with chat_column:
                         "error_type": type(exc).__name__,
                         "captured_at": utc_now(),
                     }
+
+            # =================================================
+            # CONVERSATIONAL OUTCOME ANALYTICS
+            # =================================================
+            #
+            # Execute DSAT and Aggravation after steering
+            # classification but before the current assistant
+            # response becomes available.
+            #
+            # Store each result independently so that failure
+            # in one analytical component does not disable
+            # the others or interrupt ordinary conversation.
+
+            # -------------------------------------------------
+            # 1. Expressed-dissatisfaction detection (DSAT)
+            # -------------------------------------------------
+
+            # Analyze each submitted user prompt only once.
+            # LLM retries reuse the original analytical result.
+
+            if "dsat_analysis" not in latest_turn:
+
+                try:
+
+                    dsat_service, dsat_lock = get_dsat_service()
+
+                    with dsat_lock:
+
+                        dsat_analysis = dsat_service.analyze_turn(
+                            state,
+                            latest_turn["turn_id"],
+                        )
+
+                    # Retain the actual prediction-time result
+                    # for longitudinal measurement and QA.
+                    dsat_analysis["captured_at"] = utc_now()
+
+                    latest_turn["dsat_analysis"] = dsat_analysis
+
+                except Exception as exc:
+
+                    # Backend diagnostics for local development.
+                    traceback.print_exc()
+
+                    # Unavailable inference is not a negative
+                    # DSAT classification. Preserve missingness.
+                    latest_turn["dsat_analysis"] = {
+                        "inference_status": "failed",
+                        "dsat_status": "unavailable",
+                        "dsat_score": None,
+                        "dsat_pred": None,
+                        "dsat_uncertain": None,
+                        "error_type": type(exc).__name__,
+                        "captured_at": utc_now(),
+                    }
+
+            # -------------------------------------------------
+            # 2. Trailing Aggravation measurement
+            # -------------------------------------------------
+
+            # DSAT must be attempted first, including cases
+            # where the current observation is unavailable.
+
+            if "aggravation_analysis" not in latest_turn:
+
+                try:
+
+                    # Verify the frozen measurement contract.
+                    # Subsequent calls reuse the cached result.
+                    get_aggravation_specification()
+
+                    measurement_start = perf_counter()
+
+                    aggravation_analysis = aggravation_for_turn(
+                        state,
+                        latest_turn["turn_id"],
+                    )
+
+                    # Measure aggregation latency separately
+                    # from model initialization and inference.
+                    aggravation_analysis["calculation_ms"] = (
+                        perf_counter() - measurement_start
+                    ) * 1000
+
+                    aggravation_analysis["captured_at"] = utc_now()
+
+                    aggravation_analysis["measurement_status"] = "ok"
+
+                    # Preserve the actual window and calculation.
+                    # QA navigation must not recompute this value.
+                    latest_turn["aggravation_analysis"] = (
+                        aggravation_analysis
+                    )
+
+                except Exception as exc:
+
+                    traceback.print_exc()
+
+                    # A technical measurement failure must not
+                    # become a fabricated zero-intensity result.
+                    latest_turn["aggravation_analysis"] = {
+                        "measurement_status": "failed",
+                        "aggravation": None,
+                        "aggravation_valid": False,
+                        "error_type": type(exc).__name__,
+                        "captured_at": utc_now(),
+                    }
+
+            # =================================================
+            # NORMAL CONVERSATIONAL LLM GENERATION
+            # =================================================
+            #
+            # Continue with the original, unmodified user prompt
+            # regardless of analytical availability.
 
             # The provider updates this object incrementally
             # while streaming the assistant response.
@@ -669,10 +833,24 @@ with chat_column:
 
 with companion_column:
 
-    render_steering_companion(
-        state,
-        qa_enabled=qa_enabled,
-    )
+    st.subheader("Steering Companion")
+
+    # Match the conversation transcript's vertical footprint.
+    #
+    # Analytical content scrolls independently within this
+    # container instead of increasing the entire page height.
+    #
+    # Both the user-facing overview and optional developer
+    # diagnostics are subject to the same workspace constraint.
+
+    with st.container(
+            height=COMPANION_HEIGHT,
+            border=True,
+    ):
+        render_steering_companion(
+            state,
+            qa_enabled=qa_enabled,
+        )
 
 # ============================================================
 # 7. DEVELOPMENT DIAGNOSTICS

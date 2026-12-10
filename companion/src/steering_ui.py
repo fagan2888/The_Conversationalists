@@ -42,7 +42,18 @@ import pandas as pd
 import streamlit as st
 
 from .conversation_state import current_task_turns
+from .outcome_ui import (
+    render_outcome_overview,
+    render_outcome_qa,
+)
 
+from .ui_theme import render_tactic_labels
+from .profile_ui import (
+    render_profile,
+    render_trajectory,
+    render_outcome_trajectory,
+    render_profile_qa,
+)
 
 # ============================================================
 # 1. HUMAN-READABLE TAXONOMY LABELS
@@ -199,28 +210,49 @@ def format_number(value, decimals=3):
 
 def render_overview(state: dict):
     """
-    Render the latest steering classification for the active task.
+    Render the compact analytical overview for the active task.
 
-    Starting a new analytical task resets this view, even though
-    earlier conversation messages remain available to the LLM.
+    HIGH-LEVEL DESIGN
+    -----------------
+    This view provides a concise summary of current conversational
+    behavior and outcomes within a height-constrained workspace.
+
+    Detailed analytical information belongs in expanded views or
+    the optional QA workspace rather than permanently occupying
+    space in the default overview.
+
+    PRESENTATION INVARIANTS
+    -----------------------
+    - Display only captured analytical results.
+    - Preserve unavailable and uncertain classification states.
+    - Respect analytical task boundaries.
+    - Never execute inference during rendering.
+    - Minimize unnecessary vertical whitespace.
     """
 
     task_turns = current_task_turns(state)
 
-    col_1, col_2 = st.columns(2)
+    # ========================================================
+    # 1. COMPACT TASK SUMMARY
+    # ========================================================
 
-    col_1.metric("Task", state["task_number"])
-    col_2.metric("Task turns", len(task_turns))
+    # Replace large task metrics with a single concise summary.
+    # The application header already communicates task state.
 
-    st.divider()
+    st.caption(
+        f"Task {state['task_number']} · "
+        f"{len(task_turns)} user turns"
+    )
+
+    # ========================================================
+    # 2. LATEST STEERING BEHAVIOR
+    # ========================================================
 
     st.markdown("**Latest Steering Behavior**")
 
-    # Do not reuse the previous task's prediction when the
-    # current analytical task has not yet received a prompt.
     if not task_turns:
 
-        st.info(
+        st.caption(
             "Submit a prompt to begin steering analysis."
         )
 
@@ -232,7 +264,7 @@ def render_overview(state: dict):
 
         if analysis is None:
 
-            st.info(
+            st.caption(
                 "Steering analysis is not yet available."
             )
 
@@ -240,78 +272,71 @@ def render_overview(state: dict):
 
             prediction = analysis.get("prediction", {})
 
-            # Inference failure is not a negative prediction.
-            # Never display failed analysis as No Steering.
+            # Failed inference must not be interpreted as
+            # a valid No Steering classification.
+
             if prediction.get("inference_status") != "ok":
 
                 st.warning(
-                    "Steering classification is unavailable "
-                    "for this turn."
+                    "Steering classification unavailable."
                 )
 
             elif prediction.get("no_steering"):
 
-                st.info("No steering tactic detected.")
+                st.markdown(
+                    "No steering tactic detected."
+                )
 
-                # Advisory uncertainty is defined only for
-                # valid No Steering classifications.
                 if prediction.get("uncertain_no_steering"):
 
                     st.caption(
-                        "Advisory: at least one category "
-                        "is close to its classification threshold."
+                        "Advisory: near a classification threshold."
                     )
 
             else:
 
-                # Multiple steering tactics may be present
-                # simultaneously in the same user prompt.
-                for tactic in prediction["tactics"]:
+                # Display detected tactics compactly rather
+                # than allocating one large alert box per tactic.
+                #
+                # Multi-label classifications remain fully visible.
 
-                    st.success(
-                        TACTIC_NAMES.get(tactic, tactic)
-                    )
+                # Apply the canonical project taxonomy colors.
+                # Each tactic retains its identity across the
+                # classification, profile and trajectory views.
+                render_tactic_labels(
+                    prediction["tactics"],
+                    TACTIC_NAMES,
+                )
 
-    # --------------------------------------------------------
-    # Reserved analytical components
-    # --------------------------------------------------------
+    # ========================================================
+    # 3. CONVERSATIONAL OUTCOMES
+    # ========================================================
 
-    # These placeholders will be progressively replaced by
-    # actual frozen research outputs in subsequent milestones.
+    # Display the captured DSAT and Aggravation measurements.
+    # The underlying detector and measurement semantics remain
+    # completely independent of this presentation arrangement.
 
-    st.divider()
+    render_outcome_overview(state)
 
-    st.markdown("**Steering Profile**")
+    # ========================================================
+    # 4. RESERVED ANALYTICAL COMPONENTS
+    # ========================================================
+
+    # Reserve the remaining sections without introducing
+    # unnecessary descriptions, separators, or padding.
+    #
+    # These placeholders will be replaced with compact
+    # visualizations and recommendation components.
+
+    st.markdown("**Steering Analysis**")
 
     st.caption(
-        "Cumulative steering behavior and historical comparisons."
+        "Explore cumulative profiles, historical comparisons "
+        "and longitudinal measurements using the view selector."
     )
-
-    st.divider()
-
-    st.markdown("**Steering Trajectory**")
-
-    st.caption(
-        "Longitudinal steering behavior within the current task."
-    )
-
-    st.divider()
-
-    st.markdown("**Conversational Diagnostics**")
-
-    st.caption(
-        "DSAT, Aggravation, and behavioral patterns."
-    )
-
-    st.divider()
 
     st.markdown("**Suggested Next Step**")
-
-    st.caption(
-        "Evidence-informed guidance pending engine integration."
-    )
-
-
+    st.caption("Pending recommendation engine integration.")
 # ============================================================
 # 5. READ-ONLY QA DIAGNOSTICS
 # ============================================================
@@ -554,6 +579,18 @@ def render_qa(state: dict):
             st.caption(
                 "No valid steering classification was produced."
             )
+    # --------------------------------------------------------
+    # Conversational outcome diagnostics
+    # --------------------------------------------------------
+
+    # Inspect the selected historical turn using its stored
+    # DSAT and Aggravation results. No new inference occurs.
+
+    render_outcome_qa(turn)
+
+    # Inspect cumulative steering measurements and historical
+    # reference eligibility through the selected task turn.
+    render_profile_qa(state, turn)
 
     # --------------------------------------------------------
     # 5.5 Performance diagnostics
@@ -648,26 +685,98 @@ def render_steering_companion(
     qa_enabled: bool = False,
 ):
     """
-    Render the Companion with optional developer diagnostics.
+    Render the height-constrained analytical workspace.
 
-    The QA tab is not created unless explicitly enabled.
+    HIGH-LEVEL OVERVIEW
+    -------------------
+    Provide independent access to all analytical views
+    without expanding the Companion's vertical footprint.
+
+    Only the currently selected view is rendered.
+
+    Developer QA remains hidden unless explicitly enabled.
+
+    NAVIGATION INVARIANTS
+    ---------------------
+    - Changing views never modifies conversation state.
+    - Changing views never submits an LLM request.
+    - Analytical task boundaries remain unchanged.
+    - All views use the same underlying captured predictions.
+    - Disabling QA returns users to a regular analytical view.
+
+    This navigation structure can subsequently be reused
+    in a dedicated mobile Companion workspace.
     """
 
-    st.subheader("Steering Companion")
+    # ========================================================
+    # 1. REGISTER AVAILABLE ANALYTICAL VIEWS
+    # ========================================================
+
+    views = [
+        "Overview",
+        "Steering Profile",
+        "Steering Trajectory",
+        "Outcome Trajectory",
+    ]
 
     if qa_enabled:
 
-        overview_tab, qa_tab = st.tabs([
-            "Overview",
-            "QA Diagnostics",
-        ])
+        views.append("QA Diagnostics")
 
-        with overview_tab:
-            render_overview(state)
+    # Scope navigation to the conversation rather than the
+    # current task. Starting a task need not reset the user's
+    # preferred analytical view.
 
-        with qa_tab:
-            render_qa(state)
+    navigation_key = (
+        f"companion_view_{state['conversation_id']}"
+    )
 
-    else:
+    # If QA Mode is disabled while the QA view is selected,
+    # restore the ordinary overview before creating the widget.
+
+    if st.session_state.get(
+        navigation_key
+    ) not in views:
+
+        st.session_state[navigation_key] = "Overview"
+
+    # ========================================================
+    # 2. COMPACT WORKSPACE NAVIGATION
+    # ========================================================
+
+    selected_view = st.selectbox(
+        "Companion view",
+        options=views,
+        key=navigation_key,
+        label_visibility="collapsed",
+    )
+
+    # ========================================================
+    # 3. RENDER THE SELECTED ANALYTICAL VIEW
+    # ========================================================
+
+    if selected_view == "Overview":
 
         render_overview(state)
+
+    elif selected_view == "Steering Profile":
+
+        render_profile(
+            state,
+            TACTIC_NAMES,
+        )
+
+    elif selected_view == "Steering Trajectory":
+
+        render_trajectory(
+            state,
+            TACTIC_NAMES,
+        )
+
+    elif selected_view == "Outcome Trajectory":
+
+        render_outcome_trajectory(state)
+
+    elif selected_view == "QA Diagnostics" and qa_enabled:
+
+        render_qa(state)
