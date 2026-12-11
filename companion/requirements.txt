@@ -1,0 +1,35 @@
+# ============================================================
+# CONVERSATIONAL APPLICATION
+# ============================================================
+
+# Application framework and interactive interface.
+streamlit==1.68.0
+
+# Hosted conversational LLM inference.
+groq==1.7.0
+
+# Environment variables and local credential management.
+python-dotenv==1.2.4
+
+
+# ============================================================
+# FROZEN ANALYTICAL PIPELINE
+# ============================================================
+
+# Match the original research serialization environment.
+numpy==1.26.4
+pandas==2.1.4
+scikit-learn==1.9.1
+joblib==1.6.0
+
+# Scientific computation and Platt probability transformations.
+scipy==1.17.1
+
+# Required to deserialize fitted preprocessing components
+# originally serialized in the Deepnote environment.
+dill==0.4.1
+
+# Required by Streamlit for dataframe rendering and streaming.
+# PyArrow 26+ requires NumPy 2.0, which conflicts with our
+# validated frozen research inference environment.
+pyarrow==25.0.1

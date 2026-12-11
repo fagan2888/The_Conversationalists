@@ -1,0 +1,235 @@
+{
+  "notebook_id": "3.1.4",
+  "benchmark_version": "turn-steering-benchmarks-1.0.0",
+  "created_utc": "2026-12-02T07:46:28.183498+00:00",
+  "analytical_population": {
+    "cohort": "primary",
+    "observation_unit": "Episode-level user turn",
+    "parent_conversation_identifier": "HF_conversation_id",
+    "episode_identifier": "episode_id",
+    "turn_identifier": "turn_id",
+    "position_column": "position",
+    "position_indexing": "One-based",
+    "reference_estimation_split": "train",
+    "development_validation_split": "dev",
+    "protected_evaluation_split": "test"
+  },
+  "steering_taxonomy": {
+    "labels": [
+      "goal_specification",
+      "context_provision",
+      "requirements_constraints",
+      "clarification_elaboration",
+      "correction_revision",
+      "approach_exploration_brainstorming",
+      "verification_challenge",
+      "collaborative_task_management"
+    ],
+    "abbreviations": [
+      "GOAL",
+      "CTX",
+      "REQ",
+      "CLA",
+      "REV",
+      "APX",
+      "VER",
+      "CTM"
+    ],
+    "multi_label": true,
+    "tactic_mapping": {
+      "goal_specification": "GOAL",
+      "context_provision": "CTX",
+      "requirements_constraints": "REQ",
+      "clarification_elaboration": "CLA",
+      "correction_revision": "REV",
+      "approach_exploration_brainstorming": "APX",
+      "verification_challenge": "VER",
+      "collaborative_task_management": "CTM"
+    },
+    "no_steering_mask": 0,
+    "unavailable_prediction_mask": -1
+  },
+  "steering_measurements": {
+    "current_turn_presence": "Whether the tactic appears in the current eligible user turn.",
+    "cumulative_presence": "Whether the tactic has appeared at least once through the current position.",
+    "cumulative_count": "Number of observed user turns containing the tactic.",
+    "cumulative_density": {
+      "numerator": "Cumulative number of available steering predictions containing the tactic.",
+      "denominator": "Cumulative user turns with available steering predictions.",
+      "range": [
+        0,
+        1
+      ],
+      "unavailable_denominator": null
+    },
+    "repeated_usage": "Cumulative tactic count of at least two.",
+    "maximum_consecutive_run": "Longest observed consecutive sequence of user turns containing the tactic through the current position. Absent or unavailable predictions interrupt consecutive runs.",
+    "density_group_definitions": [
+      {
+        "group": "Not used",
+        "interval": "[0, 0]"
+      },
+      {
+        "group": "Low",
+        "interval": "(0, 0.25]"
+      },
+      {
+        "group": "Moderate",
+        "interval": "(0.25, 0.50]"
+      },
+      {
+        "group": "High",
+        "interval": "(0.50, 0.75]"
+      },
+      {
+        "group": "Very high",
+        "interval": "(0.75, 1.00]"
+      }
+    ]
+  },
+  "aggravation_measurement": {
+    "signal": "Continuous DSAT detector score",
+    "signal_status": "restricted",
+    "score_range": [
+      0,
+      1
+    ],
+    "historical_aggravation": {
+      "window": 2,
+      "direction": "Current and preceding user turns",
+      "minimum_valid_observations": 1,
+      "aggregation": "Mean"
+    },
+    "subsequent_aggravation": {
+      "column": "future_aggravation",
+      "window": 2,
+      "direction": "Subsequent user turns only",
+      "minimum_valid_observations": 1,
+      "aggregation": "Mean",
+      "within_episode_only": true,
+      "missing_feedback_is_zero": false
+    },
+    "interpretation": "Aggravation is a restricted detector-derived signal of conversational dissatisfaction, rather than a direct measure of user emotion, task success, or satisfaction."
+  },
+  "historical_reference_populations": {
+    "reference_populations": [
+      "All Episodes",
+      "Lower Aggravation",
+      "High Aggravation"
+    ],
+    "primary_companion_reference": "Lower Aggravation",
+    "cohort_definition": "Completed-episode mean trailing Aggravation.",
+    "threshold_source": "3.1.3 benchmark library",
+    "threshold_estimation_population": "Train and Dev",
+    "aggravation_threshold": 0.045353375114279476,
+    "lower_aggravation_rule": "Episode-mean Aggravation at or below threshold.",
+    "high_aggravation_rule": "Episode-mean Aggravation above threshold.",
+    "reference_conditioning": "Absolute observed user-turn position.",
+    "percentiles": [
+      0.1,
+      0.25,
+      0.5,
+      0.75,
+      0.9
+    ],
+    "percentile_interpretation": "Empirical variation across historical episodes, not confidence intervals around the mean."
+  },
+  "prospective_comparisons": {
+    "outcome": "future_aggravation",
+    "presence": {
+      "current_turn": "Present minus absent at the current turn.",
+      "cumulative": "Ever present minus never present through the current turn."
+    },
+    "density": "Each nonzero density group minus the no-usage group.",
+    "repetition": {
+      "repeated_vs_once": "At least two occurrences minus exactly one occurrence.",
+      "consecutive_vs_intermittent": "Among repeated occurrences, at least one consecutive run minus exclusively intermittent occurrences."
+    },
+    "difference_interpretation": "Comparison-group mean subsequent Aggravation minus baseline-group mean subsequent Aggravation.",
+    "adjusted_for_other_tactics": false,
+    "causal_interpretation_supported": false,
+    "additive_prediction_supported": false
+  },
+  "statistical_uncertainty": {
+    "confidence_level": 0.95,
+    "method": "Parent-conversation-clustered standard errors with normal-approximation confidence intervals.",
+    "cluster_unit": "HF_conversation_id",
+    "episode_weighted": true,
+    "pointwise_intervals": true,
+    "multiple_comparison_adjustment": false,
+    "historical_mean_interval_bounds": [
+      0,
+      1
+    ],
+    "difference_interval_bounds": [
+      -1,
+      1
+    ]
+  },
+  "publication_criteria": {
+    "version": "1.0.0",
+    "development_populations": [
+      "train",
+      "dev"
+    ],
+    "confidence_level": 0.95,
+    "cluster_unit": "HF_conversation_id",
+    "minimum_parent_conversations": 100,
+    "historical_max_ci_width": 0.1,
+    "prospective_max_ci_width": 0.05,
+    "retain_all_estimates": true,
+    "historical_reference_eligibility": [
+      "train_sample_supported",
+      "train_precision_supported"
+    ],
+    "prospective_interpretation_eligibility": [
+      "train_sample_supported",
+      "dev_sample_supported",
+      "train_precision_supported",
+      "dev_precision_supported",
+      "train_ci_excludes_zero",
+      "dev_ci_excludes_zero",
+      "dev_direction_agreement"
+    ]
+  },
+  "validation_design": {
+    "fixed_episode_horizon": 10,
+    "complete_followup": "Both subsequent user turns have valid DSAT scores.",
+    "directional_agreement": "Estimated differences retain the same sign across assessment populations.",
+    "test_evaluation": "Publication eligibility remains frozen from Train and Dev. Test replication results are recorded separately.",
+    "test_exposure_limitation": "Test is protected from benchmark development in this notebook, but related upstream project analyses have previously examined Test.",
+    "benchmark_coverage_assessment": {
+      "population": "dev",
+      "observed_turns": 55971,
+      "requires_subsequent_feedback": false,
+      "historical_reference": "Lower Aggravation",
+      "historical_complete_reference": "Eligible references for all eight tactics.",
+      "prospective_coverage": "At least one applicable comparison meeting the relevant evidence requirements.",
+      "recommendation_coverage": false
+    }
+  },
+  "downstream_usage": {
+    "historical_lookup": "historical_steering_benchmarks.parquet",
+    "prospective_lookup": "prospective_steering_benchmarks.parquet",
+    "historical_lookup_key": [
+      "position",
+      "tactic",
+      "reference_population"
+    ],
+    "prospective_lookup_key": [
+      "position",
+      "tactic",
+      "comparison_family",
+      "comparison"
+    ],
+    "historical_eligibility_flag": "reference_eligible",
+    "prospective_eligibility_flag": "benchmark_eligible",
+    "directional_eligibility_flag": "directional_interpretation_eligible",
+    "test_confirmation_flag": "directional_test_confirmed",
+    "test_validation_status": "directional_test_status",
+    "unsupported_positions": "Do not extrapolate or substitute benchmarks from a different turn position without explicitly disclosing that substitution.",
+    "reference_average_interpretation": "Historical averages provide comparative context and are not optimal steering targets.",
+    "directional_guidance_interpretation": "Prospective benchmarks may inform consideration of alternative steering approaches, but do not establish intervention effectiveness.",
+    "application_policy": "User-facing interpretation, guidance selection, and presentation are established in Phase IV."
+  }
+}

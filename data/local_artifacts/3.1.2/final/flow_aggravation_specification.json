@@ -1,0 +1,48 @@
+{
+  "measure_version": "flow-aggravation-1.0.0",
+  "frozen_on": "Phase 3 Dev, primary cohort",
+  "measures": {
+    "flow": {
+      "signal": "sat",
+      "signal_status": "unavailable",
+      "signal_method": null,
+      "interpretation": "unavailable"
+    },
+    "aggravation": {
+      "signal": "dsat",
+      "signal_status": "restricted",
+      "signal_method": "detector_optimized",
+      "interpretation": "lower bound"
+    }
+  },
+  "window": 2,
+  "definition": "probability",
+  "min_observed_turns": 1,
+  "rules": {
+    "missing_feedback": "excluded from numerator and denominator; never zero",
+    "incomplete_window": "turns t < W use available turns; flagged window_complete = False",
+    "insufficient_window": "< 1 observed turns \u2192 NA",
+    "episode_boundary": "windows never cross task episodes",
+    "episode_insufficient": "no valid trailing value or observed coverage < 50%",
+    "absence": "absence of one signal never implies the other"
+  },
+  "representations": {
+    "retrospective": "episode-level rates over all observed turns",
+    "trailing": "turns t\u2212W+1 \u2026 t (predictor-safe at turn t)",
+    "forward": "turns t+1 \u2026 t+W (prospective outcome for 3.3; never a predictor)"
+  },
+  "selection": {
+    "validity_gate": 0.6,
+    "icc_target": 0.5,
+    "rule": "shortest window reaching ICC \u2265 0.5"
+  },
+  "functions": {
+    "trailing_measure": "def trailing_measure(frame, value_col, window, definition, score_col=None):\n    # Trailing measure at each turn using turns (t-W+1 \u2026 t) of the same episode only.\n    # frame must be sorted by episode and position. Returns (value, n_observed, valid, complete).\n    x = frame[value_col]\n    positive = x.fillna(0.0)\n\n    def rolling_sum(series):\n        return series.groupby(frame[\"episode_id\"], sort=False).transform(\n            lambda s: s.rolling(window, min_periods=1).sum())\n\n    n_obs = rolling_sum(x.notna().astype(float))\n    n_pos = rolling_sum(positive)\n    valid = n_obs >= min_observed(window)\n    if definition == \"proportion\":\n        value = n_pos / n_obs.where(n_obs > 0)\n    elif definition == \"count\":\n        value = n_pos\n    elif definition == \"persistence\":\n        new_episode = frame[\"episode_id\"].ne(frame[\"episode_id\"].shift()).to_numpy(dtype=bool, na_value=True)\n        run_id = pd.Series((positive.ne(1).to_numpy() | new_episode).astype(int), index=frame.index).cumsum()\n        run = positive.groupby(run_id).cumsum().where(positive.eq(1), 0.0)\n        value = run.clip(upper=window) / window\n    elif definition == \"probability\":\n        if score_col is None or frame[score_col].isna().all():\n            # Not defined when the signal has no detector scores (e.g. served by source annotations).\n            return pd.Series(np.nan, index=frame.index), n_obs, valid & False, frame[\"position\"] >= window\n        value = rolling_sum(frame[score_col].where(x.notna()).fillna(0.0)) / n_obs.where(n_obs > 0)\n    else:\n        raise ValueError(definition)\n    return value.where(valid), n_obs, valid, frame[\"position\"] >= window\n",
+    "forward_measure": "def forward_measure(frame, value_col, horizon, definition=\"proportion\"):\n    # Prospective outcome over turns (t+1 \u2026 t+H) of the same episode; never includes turn t.\n    reversed_frame = frame.iloc[::-1].copy()\n    shifted = reversed_frame.groupby(\"episode_id\", sort=False)[value_col].shift(1)\n    reversed_frame[\"_future\"] = shifted\n    value, n_obs, valid, _ = trailing_measure(reversed_frame, \"_future\", horizon, definition)\n    return value.iloc[::-1].reindex(frame.index), n_obs.iloc[::-1].reindex(frame.index)\n"
+  },
+  "limitations": [
+    "Detected feedback reflects expressed language, not users' internal states.",
+    "Detector errors and sparse feedback can distort intensity, especially in short episodes.",
+    "Episode-length and boundary uncertainty affect comparability."
+  ]
+}

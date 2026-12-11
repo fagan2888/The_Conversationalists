@@ -1,0 +1,59 @@
+{
+  "notebook": "3.1.2",
+  "created_utc": "2026-11-30T23:38:11.642150+00:00",
+  "measure_version": "flow-aggravation-1.0.0",
+  "inputs": {
+    "sequences": "steering-sequences-1.0.1",
+    "feedback": "feedback-detectors-1.0.0"
+  },
+  "examples_reviewed": true,
+  "decisions": {
+    "measurement_protocol": {
+      "title": "Decision \u2014 Frozen Flow/Aggravation protocol",
+      "outcome": "probability, W = 2",
+      "statement": "Measure Flow and Aggravation as the trailing **probability** of expressed SAT / DSAT over the last **2 user turns** of the episode (valid with \u2265 1 observed turns).",
+      "evidence": [
+        "Rule \u2014 shortest window reaching ICC \u2265 0.5; validity \u2265 60% (min across measures); ties \u2192 proportion.",
+        "Chosen \u2014 validity 100.0%, mean stability ICC 0.50.",
+        "Evaluated \u2014 16 measure \u00d7 window \u00d7 definition candidates on 12,395 Phase 3 Dev primary episodes (55,971 turns).",
+        "Signals \u2014 Flow: unavailable; Aggravation: restricted"
+      ],
+      "strength": "Dev-only selection; frozen before benchmarks",
+      "flags": [
+        "Aggravation uses a restricted signal (lower bound)"
+      ],
+      "window": 2,
+      "definition": "probability"
+    }
+  },
+  "artifacts": {
+    "flow_aggravation_turns.parquet": {
+      "path": "final/flow_aggravation_turns.parquet",
+      "sha256": "e38dfa7f540a69f7f198c89003ee195be320e66541e354bab961a4628542bf4c"
+    },
+    "flow_aggravation_episodes.parquet": {
+      "path": "final/flow_aggravation_episodes.parquet",
+      "sha256": "f9233c8fdb8a0fa1152da9906a139b8ab6233f63a1c7a8e2fd8d0b036b7287f0"
+    },
+    "flow_aggravation_specification.json": {
+      "path": "final/flow_aggravation_specification.json",
+      "sha256": "b90b71bb0872463798f48f6783fcde35b62843ee5adb27dda0289cd3c4be4bf6"
+    },
+    "candidate_evaluation.csv": {
+      "path": "final/candidate_evaluation.csv",
+      "sha256": "c5cc7fa0870d71ec715a9be9f17ba3c5320336113e26164b6839a817358dcacd"
+    },
+    "measure_validation.csv": {
+      "path": "final/measure_validation.csv",
+      "sha256": "967f5a3c8938b6eee284a7e1e59e8db31b3dcaaf8a17bc83cdbcfe0ec57c7f6f"
+    },
+    "flw_03_measures.html": {
+      "path": "final/figures/flw_03_measures.html",
+      "sha256": "057252f23a683ee9b3d4ab12fa83c5ea7fb8a16b9037bcba895801a996ef923b"
+    },
+    "flw_03_measures.png": {
+      "path": "final/figures/flw_03_measures.png",
+      "sha256": "e63a1b07108efb5fe57927a9842232f806e81e715bc06337708202535d39a3f4"
+    }
+  }
+}

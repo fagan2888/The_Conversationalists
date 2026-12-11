@@ -1,0 +1,168 @@
+{
+  "notebook": "2.5.1",
+  "created_utc": "2026-11-30T15:50:52.253272+00:00",
+  "detector_version": "feedback-detectors-1.0.0",
+  "readiness": {
+    "sat": "reject",
+    "dsat": "restrict"
+  },
+  "signal_status": {
+    "sat": "unavailable",
+    "dsat": "restricted"
+  },
+  "signal_method": {
+    "sat": null,
+    "dsat": "detector_optimized"
+  },
+  "signal_threshold": {
+    "sat": 0.175,
+    "dsat": 0.2
+  },
+  "review_pool": [
+    "dev",
+    "test"
+  ],
+  "review": {
+    "sampled": 300,
+    "reviewed": 300,
+    "complete": true
+  },
+  "label_source": {
+    "path": "1.2.4/final/integrated_pkw_user_turns.parquet",
+    "sha256": "98cae87d2fabc8111cb749eb99ef20f37bb0674e0cc22bcd8485762da5b4598b",
+    "sat_column": "Satisfaction",
+    "dsat_column": "Disatisfaction",
+    "provenance_columns": [
+      "HF_conversation_id",
+      "episode_id",
+      "turn_id"
+    ],
+    "justification_columns": {
+      "sat": "Satisfaction-Justificiation",
+      "dsat": "Dissatisfaction-Justificiation"
+    }
+  },
+  "population": {
+    "turns": 247609,
+    "conversations": 46156
+  },
+  "semantics": {
+    "nonexclusive": true,
+    "absence_is_not_opposite": true,
+    "restricted": "precision gate met, recall not \u2014 detections are a lower bound",
+    "unavailable": "rejected or pending \u2014 decisions are NA, not 0",
+    "source_columns": "original WildFeedback labels from 1.2.4, kept as reference",
+    "provenance": "labels and predictions keyed by HF_conversation_id, episode_id, turn_id (1.2.4)"
+  },
+  "decisions": {
+    "source_supervision": {
+      "title": "Decision \u2014 WildFeedback annotations as supervision",
+      "outcome": "weak supervision",
+      "statement": "Use the released annotations as **weak supervision** for training and tuning; judge readiness only against independent human review.",
+      "evidence": [
+        "Coverage \u2014 100.0% of canonical turns annotated (threshold 30%).",
+        "First-turn feedback \u2014 SAT 0.1%, DSAT 0.2% (feedback should rarely precede any response; threshold 20%).",
+        "Overlap \u2014 0.1% of annotated turns carry both signals.",
+        "Definition risk \u2014 19.3% of original DSAT labels are justified as 'Revision', which can overlap with ordinary correction steering; the blinded human review applies the stricter definition above."
+      ],
+      "strength": "Moderate \u2014 label attribution checked indirectly, not against human review",
+      "flags": []
+    },
+    "readiness_sat": {
+      "title": "Decision \u2014 SAT readiness",
+      "outcome": "reject",
+      "statement": "**Reject** SAT: neither detector threshold nor the source annotations meet the gates; publish SAT as unavailable.",
+      "evidence": [
+        "Detector \u00b7 optimized (threshold 0.175) \u2014 precision 0.56 (0.42\u20130.69), recall 0.40 (0.25\u20130.60) \u2192 reject.",
+        "Detector \u00b7 0.5 (threshold 0.500) \u2014 precision 0.55 (0.30\u20130.77), recall 0.15 (0.06\u20130.26) \u2192 reject.",
+        "Source annotation \u2014 precision 0.55 (0.37\u20130.72), recall 0.41 (0.26\u20130.63) \u2192 reject.",
+        "Lexicon baseline \u2014 precision 0.67, recall 0.02 (reference only).",
+        "Gates \u2014 precision \u2265 0.70, recall \u2265 0.50, \u2265 20 positives; 50 SAT positives among 297 unambiguous turns (3 ambiguous excluded).",
+        "Review pool \u2014 1.4.2 Dev + Test; Dev also chose the configuration and thresholds against source labels (negligible optimism at this Dev size)."
+      ],
+      "strength": "Human-validated (design-weighted, 1.4.2 Dev + Test review pool)",
+      "flags": [
+        "precision below gate"
+      ],
+      "method": null,
+      "threshold": 0.175
+    },
+    "readiness_dsat": {
+      "title": "Decision \u2014 DSAT readiness",
+      "outcome": "restrict",
+      "statement": "**Restrict** DSAT from the **detector \u00b7 optimized** (full canonical population); treat detections as a lower bound on expressed feedback in 3.1.2.",
+      "evidence": [
+        "Detector \u00b7 optimized (threshold 0.200) \u2014 precision 0.79 (0.71\u20130.87), recall 0.43 (0.26\u20130.75) \u2192 restrict.",
+        "Detector \u00b7 0.5 (threshold 0.500) \u2014 precision 0.97 (0.90\u20131.00), recall 0.20 (0.11\u20130.36) \u2192 restrict.",
+        "Source annotation \u2014 precision 0.74 (0.65\u20130.82), recall 0.34 (0.20\u20130.58) \u2192 restrict.",
+        "Lexicon baseline \u2014 precision 1.00, recall 0.03 (reference only).",
+        "Gates \u2014 precision \u2265 0.70, recall \u2265 0.50, \u2265 20 positives; 117 DSAT positives among 297 unambiguous turns (3 ambiguous excluded).",
+        "Review pool \u2014 1.4.2 Dev + Test; Dev also chose the configuration and thresholds against source labels (negligible optimism at this Dev size)."
+      ],
+      "strength": "Human-validated (design-weighted, 1.4.2 Dev + Test review pool)",
+      "flags": [
+        "recall below gate \u2014 detections are lower bounds"
+      ],
+      "method": "detector_optimized",
+      "threshold": 0.2
+    }
+  },
+  "artifacts": {
+    "feedback_predictions_feedback-detectors-1.0.0.parquet": {
+      "path": "final/predictions/feedback_predictions_feedback-detectors-1.0.0.parquet",
+      "sha256": "e4b207882e835a99c20a6bf29b879c353b8c2810ba543414053e722a01beb164"
+    },
+    "detector_configuration.json": {
+      "path": "final/detectors/feedback-detectors-1.0.0/detector_configuration.json",
+      "sha256": "4333b5cb8cb4cd0c8e86f2445ea4d88d93f3310e1b093e23c76ce7dd1667db4f"
+    },
+    "dsat_detector.joblib": {
+      "path": "final/detectors/feedback-detectors-1.0.0/dsat_detector.joblib",
+      "sha256": "76e66a669a9b0141643615637a566fae10e7038988443192634c971af2cde8fe"
+    },
+    "sat_detector.joblib": {
+      "path": "final/detectors/feedback-detectors-1.0.0/sat_detector.joblib",
+      "sha256": "e913244f06ed1abfa809e68c5f96c409908eeafa922f60bd1a5ea16cdd5d1f7d"
+    },
+    "detector_grid.csv": {
+      "path": "final/validation/detector_grid.csv",
+      "sha256": "430299cfe8aea9d1cdfcc4c8c90310761edf61b70debee658058d5d110e7461e"
+    },
+    "dev_aggregate_metrics.csv": {
+      "path": "final/validation/dev_aggregate_metrics.csv",
+      "sha256": "14ec30c41cf1bc623c601da0526c19633a4df77223a037a36733317430298e40"
+    },
+    "dev_bootstrap_intervals.csv": {
+      "path": "final/validation/dev_bootstrap_intervals.csv",
+      "sha256": "d008eda5eba80e633c1f0325dda4b6d915bb58ad18db02b085f9444df00d2bda"
+    },
+    "dev_signal_metrics.csv": {
+      "path": "final/validation/dev_signal_metrics.csv",
+      "sha256": "407dcc6a65ffbcf182431035f331177fec7d13eb03851d36d71d1b3441db5f81"
+    },
+    "human_validation_metrics.csv": {
+      "path": "final/validation/human_validation_metrics.csv",
+      "sha256": "6789d7f12b1ffb2b574bc1e837b2eb65f13c51f0291693aba018379f4590e97c"
+    },
+    "prediction_checks.csv": {
+      "path": "final/validation/prediction_checks.csv",
+      "sha256": "0bc1b2f00c8eac4979b6be982207d04391ecb7bba693b240b850a3a1bbb8322a"
+    },
+    "fbk_01_source_audit.html": {
+      "path": "final/figures/fbk_01_source_audit.html",
+      "sha256": "d2dea259cdc1564a5656e3afafa9fde85d84f1d5126c3da355e435cbe5aca04f"
+    },
+    "fbk_01_source_audit.png": {
+      "path": "final/figures/fbk_01_source_audit.png",
+      "sha256": "60b719764da11ed3c885f75668951f6f6103f1c2c4107b432ec8a7eebff88495"
+    },
+    "fbk_03_human_validation.html": {
+      "path": "final/figures/fbk_03_human_validation.html",
+      "sha256": "3afa78188c0870a3589c8d47943d248f4bc5b9d36bb88a783421faf60f20c0ec"
+    },
+    "fbk_03_human_validation.png": {
+      "path": "final/figures/fbk_03_human_validation.png",
+      "sha256": "ae115756b3e6e9d10034ea028879b5dca9b5ea52862dfbbc0f3f00c02510ea09"
+    }
+  }
+}

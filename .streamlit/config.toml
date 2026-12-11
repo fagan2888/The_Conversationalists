@@ -1,0 +1,76 @@
+# ============================================================
+# CONVERSATIONAL STEERING COMPANION
+# Shared application visual identity
+# ============================================================
+#
+# Core colors originate from project_branding.py v0.1.
+#
+# Light theme preserves the research visualization palette.
+# Dark theme adapts the neutral surfaces for screen readability.
+#
+# Semantic tactic colors remain defined in project_branding.py.
+
+[theme]
+
+primaryColor = "#087E83"
+font = "Lato, sans-serif"
+headingFont = "Lato, sans-serif"
+
+baseFontSize = 15
+metricValueFontSize = "1.8rem"
+metricValueFontWeight = 600
+
+chartCategoricalColors = [
+    "#087E83",
+    "#3477B2",
+    "#7759B2",
+    "#AA720D",
+    "#248069",
+    "#C45A4D",
+    "#995D8C",
+    "#17324F"
+]
+
+# ============================================================
+# LIGHT THEME
+# ============================================================
+
+[theme.light]
+
+primaryColor = "#087E83"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F5F8FB"
+textColor = "#203145"
+borderColor = "#E4EAF0"
+
+# ============================================================
+# DARK THEME
+# ============================================================
+
+[theme.dark]
+
+primaryColor = "#087E83"
+backgroundColor = "#101D2D"
+secondaryBackgroundColor = "#1C3046"
+textColor = "#E4EAF0"
+borderColor = "#344B63"
+
+# ============================================================
+# SIDEBAR SURFACES
+# ============================================================
+
+[theme.light.sidebar]
+
+backgroundColor = "#F5F8FB"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#203145"
+
+[theme.dark.sidebar]
+
+backgroundColor = "#17324F"
+secondaryBackgroundColor = "#1C3046"
+textColor = "#E4EAF0"
+
+
+[client]
+showErrorDetails = "none"
