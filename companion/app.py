@@ -42,8 +42,17 @@ Each user prompt is registered before generation begins. Turn
 status determines whether a response should be requested, rendered
 from existing history, or recovered after a failure.
 """
+import sys
 import traceback
 from dataclasses import asdict
+from pathlib import Path
+
+# Make shared repository-level modules available in both
+# local and hosted Streamlit environments.
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
 
 import streamlit as st
 
