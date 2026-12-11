@@ -64,6 +64,8 @@ from .recommendation_ui import (
     render_recommendations,
     render_recommendation_qa,
 )
+
+from .augmentation_ui import render_augmentation_qa
 # ============================================================
 # 1. HUMAN-READABLE TAXONOMY LABELS
 # ============================================================
@@ -245,10 +247,8 @@ def render_overview(
     # 1. TASK CONTEXT
     # ========================================================
 
-    st.caption(
-        f"Task {state['task_number']} · "
-        f"{len(task_turns)} user turns"
-    )
+    # The application header already displays the active task
+    # and turn count. Avoid duplicating those details here.
 
     # ========================================================
     # 2. OPENING GUIDANCE
@@ -568,14 +568,18 @@ def render_qa(state: dict):
     render_outcome_qa(turn)
 
     # Inspect cumulative steering measurements and historical
-    # reference eligibility through the selected task turn.
+    # benchmark eligibility through the selected task turn.
     render_profile_qa(state, turn)
 
-    # Inspect the recommendation associated with the selected
-    # historical turn, without recomputing its decision.
+    # Inspect the recommendation generated after this turn.
     render_recommendation_qa(
         turn.get("recommendation_analysis")
     )
+
+    # Inspect augmentation captured before this turn.
+    # This may originate from an earlier adaptive recommendation
+    # or from opening guidance for the current analytical task.
+    render_augmentation_qa(turn)
 
     # --------------------------------------------------------
     # 5.5 Performance diagnostics
@@ -765,15 +769,16 @@ def render_steering_companion(
     # ========================================================
 
     if selected_view == "Overview":
-
         render_overview(
             state,
             recommendation=recommendation,
         )
 
+        # Overview renders the selected recommendations.
+        # Return their record for presentation capture.
+        return recommendation
 
     elif selected_view == "Steering Profile":
-
         render_profile(
             state,
             TACTIC_NAMES,
@@ -781,7 +786,6 @@ def render_steering_companion(
         )
 
     elif selected_view == "Steering Trajectory":
-
         render_trajectory(
             state,
             TACTIC_NAMES,
@@ -789,9 +793,11 @@ def render_steering_companion(
         )
 
     elif selected_view == "Outcome Trajectory":
-
         render_outcome_trajectory(state)
 
     elif selected_view == "QA Diagnostics" and qa_enabled:
-
         render_qa(state)
+
+    # Other analytical views do not present recommendations
+    # for the next user prompt.
+    return None

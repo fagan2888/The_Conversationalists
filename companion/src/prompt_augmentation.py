@@ -41,7 +41,7 @@ from collections.abc import Mapping
 # 1. AUGMENTATION CONFIGURATION
 # ============================================================
 
-AUGMENTATION_VERSION = "1.1.0"
+AUGMENTATION_VERSION = "1.3.0"
 ADVISORY_MODE = "advisory"
 AUGMENTED_MODE = "augmented"
 
@@ -226,17 +226,19 @@ COMBINATION_INSTRUCTIONS = {
 }
 
 COMMON_INSTRUCTION = (
-    "Prioritize answering the user's request. When relevant, "
-    "naturally encourage the user to actively guide the "
-    "conversation through the following behaviors. Offer specific, "
-    "contextually useful opportunities for the user to participate. "
-    "Do not withhold necessary explanation, correction or verification. "
-    "Integrate overlapping guidance without repetition. "
-    "Do not force unnecessary follow-ups, repeat answered questions, "
-    "invent requirements or interrupt productive progress. "
-    "Omit guidance when it adds no value."
+    "When any steering guidance below is applicable, begin your "
+    "response with a short paragraph labeled 'Steering suggestion:'. "
+    "Give the user a specific, actionable invitation to perform "
+    "the targeted steering behaviors. Address the user directly. "
+    "Do not merely acknowledge their situation or describe what "
+    "you intend to do. Combine compatible suggestions into one "
+    "or two sentences. If some behaviors are already satisfied, "
+    "encourage the remaining applicable behaviors. Then answer "
+    "the user's request directly and concisely without waiting "
+    "for further input. Omit the suggestion only when all guidance "
+    "is irrelevant, redundant or inappropriate. Prioritize urgent "
+    "safety information when necessary."
 )
-
 
 # ============================================================
 # 4. TACTIC VALIDATION AND NORMALIZATION

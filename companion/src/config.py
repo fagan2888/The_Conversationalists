@@ -53,3 +53,19 @@ SYSTEM_PROMPT = (
     "Follow their instructions and acknowledge uncertainty "
     "when appropriate."
 )
+
+# ============================================================
+# CONVERSATIONAL RESPONSE LENGTH GUIDANCE
+# ============================================================
+
+# Apply the same response-length guidance in Advisory and
+# Augmented modes. Preserve the existing provider token limit.
+
+SYSTEM_PROMPT += (
+    "\n\nAnswer directly and concisely. Match the depth of your "
+    "response to the user's request. Avoid unnecessary headings, "
+    "tables, repetitive summaries and excessive background. "
+    "Prioritize essential information and aim to complete your "
+    "answer comfortably within the available response budget. "
+    "Provide greater detail when requested or necessary."
+)

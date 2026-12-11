@@ -197,97 +197,79 @@ def render_recommendations(record):
 
 def render_mobile_guidance(record):
     """
-    Present compact next-prompt guidance above the mobile
+    Present all selected next-prompt guidance above the mobile
     conversation composer.
 
-    HIGH-LEVEL OVERVIEW
-    -------------------
-    Display the opening or primary adaptive recommendation
-    without requiring navigation to the analytical workspace.
+    Opening guidance is displayed as a single suggestion.
+    Adaptive guidance includes both primary and supplementary
+    recommendations when available.
 
-    Supplementary recommendations remain accessible through
-    the full Companion Overview.
-
-    DATA FLOW
-    ---------
-    Captured recommendation decision
-        -> select opening or primary message
-        -> render original published wording
-        -> record actual presentation.
-
-    INVARIANTS
-    ----------
-    - No new recommendation selection.
-    - No modification of published recommendation wording.
-    - No exposure recorded for hidden supplementary messages.
-    - No model inference or external API requests.
+    Return the presented recommendation record so the application
+    can capture current presentation independently of cumulative
+    exposure history.
     """
-
     if record is None:
-        return
+        return None
 
-    if record["status"] != "ready":
-        return
+    if record.get("status") != "ready":
+        return None
 
     messages = record.get("messages", [])
 
-    # Only present the opening or primary recommendation
-    # in the compact conversational workspace.
+    if not messages:
+        return None
 
-    message = next(
-        (
-            item
-            for item in messages
-            if item["role"] in ("opening", "primary")
-        ),
-        None,
-    )
-
-    if message is None:
-        return
-
-    # Retrieve the published target tactic codes.
-
-    if message["role"] == "opening":
-
-        targets = [
-            code.strip()
-            for code in message.get("pattern", "").split("+")
-            if code.strip()
-        ]
-
-        heading = "Opening suggestion"
-
-    else:
-
-        targets = message.get("target_tactics", [])
-
-        heading = "Suggested next step"
-
-    # Render a compact card directly above the composer.
-
+    # Use one compact container rather than multiple large
+    # cards to preserve mobile workspace height.
     with st.container(
         border=True,
         gap="xxsmall",
     ):
+        for index, message in enumerate(messages):
+            if index:
+                st.divider()
 
-        if targets:
-            st.caption(
-                f"{heading} · {' + '.join(targets)}"
-            )
-        else:
-            st.caption(heading)
+            role = message["role"]
 
-        st.markdown(message["message"])
+            if role == "opening":
+                targets = [
+                    code.strip()
+                    for code in message.get("pattern", "").split("+")
+                    if code.strip()
+                ]
 
-    # Record only the recommendation actually presented
-    # in this workspace. Do not mark the supplementary
-    # recommendation as displayed.
+                heading = "Opening suggestion"
 
+            else:
+                targets = message.get("target_tactics", [])
+
+                heading = (
+                    "Primary suggestion"
+                    if role == "primary"
+                    else "Additional suggestion"
+                )
+
+            if targets:
+                st.caption(
+                    f"{heading} · {' + '.join(targets)}"
+                )
+            else:
+                st.caption(heading)
+
+            # Preserve the original published recommendation.
+            st.markdown(message["message"])
+
+    # Record actual presentation after rendering all messages.
     record_display(
         record,
-        [message["recommendation_id"]],
+        [
+            message["recommendation_id"]
+            for message in messages
+        ],
     )
+
+    return record
+
 # ============================================================
 # 2. DEVELOPER DIAGNOSTICS
 # ============================================================

@@ -62,6 +62,8 @@ from .steering_profile import STEERING_LABELS
 from .event_log import (
     RESPONSE_METADATA_FIELDS,
     summarize_events,
+    export_augmentation_metadata,
+    export_latest_augmentation_attempt,
 )
 
 
@@ -69,7 +71,7 @@ from .event_log import (
 # 1. EXPORT SCHEMA
 # ============================================================
 
-RESEARCH_EXPORT_VERSION = "1.0.0"
+RESEARCH_EXPORT_VERSION = "1.1.0"
 
 
 # Preserve stable turn identity and lifecycle measurements
@@ -373,40 +375,41 @@ def _export_turn(turn):
     Failed, unavailable and unresolved observations are
     retained rather than silently excluded.
     """
-
     return {
-
         **_select_fields(
             turn,
             TURN_FIELDS,
         ),
-
         "steering_analysis": _export_steering(
             turn.get("steering_analysis")
         ),
-
         "dsat_analysis": _select_fields(
             turn.get("dsat_analysis"),
             DSAT_FIELDS,
         ),
-
         "aggravation_analysis": _select_fields(
             turn.get("aggravation_analysis"),
             AGGRAVATION_FIELDS,
         ),
-
         "recommendation_analysis": _export_recommendation(
             turn.get("recommendation_analysis")
         ),
-
         "response_metadata": _select_fields(
             turn.get("response_metadata"),
             RESPONSE_METADATA_FIELDS,
         ),
-
         "llm_context_metadata": _select_fields(
             turn.get("llm_context_metadata"),
             CONTEXT_FIELDS,
+        ),
+        # Prompt augmentation captured at submission.
+        "augmentation_analysis": export_augmentation_metadata(
+            turn
+        ),
+
+        # Latest attempt metadata, including failed responses.
+        "last_augmentation_attempt": (
+            export_latest_augmentation_attempt(turn)
         ),
     }
 

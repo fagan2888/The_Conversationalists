@@ -42,10 +42,7 @@ from .conversation_state import utc_now
 # 1. EVENT SCHEMA
 # ============================================================
 
-EVENT_SCHEMA_VERSION = "1.0.0"
-
-# Only explicitly approved technical metadata is retained.
-# Do not copy arbitrary provider response objects into logs.
+EVENT_SCHEMA_VERSION = "1.1.0"
 
 RESPONSE_METADATA_FIELDS = (
     "model",
@@ -60,12 +57,127 @@ RESPONSE_METADATA_FIELDS = (
     "omitted_history_messages",
     "transmitted_content_bytes",
     "context_reduced",
+    "augmentation_requested",
+    "augmentation_acknowledged",
+    "augmentation_instruction_bytes",
 )
-
 
 # ============================================================
 # 2. RECORD APPLICATION EVENTS
 # ============================================================
+
+# ============================================================
+# AUGMENTATION PROVENANCE
+# ============================================================
+
+def export_augmentation_metadata(turn):
+    """
+    Construct a compact metadata-only augmentation record.
+
+    Responsibilities
+    ----------------
+    - Preserve the submitted augmentation configuration.
+    - Retain recommendation and tactic identities.
+    - Identify the exact prepared instruction by its SHA-256.
+    - Exclude raw conversational and instruction text.
+    - Return independent records suitable for event logging
+      and research serialization.
+
+    Missing augmentation records remain unavailable rather
+    than being retrospectively classified as Advisory mode.
+    """
+    from hashlib import sha256
+
+    if turn is None:
+        return None
+
+    snapshot = turn.get("augmentation_analysis")
+
+    if not isinstance(snapshot, dict):
+        return None
+
+    instruction = snapshot.get("instruction", "")
+    instruction_bytes = instruction.encode("utf-8")
+
+    return {
+        "augmentation_version": snapshot.get(
+            "augmentation_version"
+        ),
+        "mode": snapshot.get("mode"),
+        "status": snapshot.get("status"),
+        "task_id": snapshot.get("task_id"),
+        "task_position": snapshot.get("task_position"),
+        "source_position": snapshot.get("source_position"),
+        "recommendation_engine_version": snapshot.get(
+            "recommendation_engine_version"
+        ),
+        "recommendation_ids": list(
+            snapshot.get("recommendation_ids", [])
+        ),
+        "recommendation_groups": [
+            {
+                "recommendation_id": group.get(
+                    "recommendation_id"
+                ),
+                "role": group.get("role"),
+                "target_tactics": list(
+                    group.get("target_tactics", [])
+                ),
+            }
+            for group in snapshot.get(
+                "recommendation_groups", []
+            )
+        ],
+        "target_tactics": list(
+            snapshot.get("target_tactics", [])
+        ),
+        "instruction_groups": [
+            list(group)
+            for group in snapshot.get("instruction_groups", [])
+        ],
+        "instruction_bytes": len(instruction_bytes),
+        "instruction_sha256": (
+            sha256(instruction_bytes).hexdigest()
+            if instruction_bytes
+            else None
+        ),
+    }
+
+
+def export_latest_augmentation_attempt(turn):
+    """
+    Export metadata from the latest recorded response attempt.
+
+    Failed attempts may contain augmentation diagnostics even
+    when completed response metadata is unavailable.
+
+    Never attribute metadata from an earlier attempt to a
+    subsequently initiated retry.
+    """
+    attempt = turn.get("last_augmentation_attempt")
+
+    if not isinstance(attempt, dict):
+        return None
+
+    if attempt.get("response_attempt_number") != turn.get(
+        "response_attempt_number"
+    ):
+        return None
+
+    return {
+        "response_attempt_number": attempt.get(
+            "response_attempt_number"
+        ),
+        "augmentation_requested": attempt.get(
+            "augmentation_requested"
+        ),
+        "augmentation_acknowledged": attempt.get(
+            "augmentation_acknowledged"
+        ),
+        "augmentation_instruction_bytes": attempt.get(
+            "augmentation_instruction_bytes"
+        ),
+    }
 
 def record_event(
     events: list,
@@ -127,6 +239,9 @@ def record_event(
 
         "error_type": error_type,
         "http_status": http_status,
+        # Submission-time augmentation provenance.
+        # Preserve this independently of the retained turn.
+        "augmentation": export_augmentation_metadata(turn),
     }
 
     # Preserve only approved scalar metadata fields.

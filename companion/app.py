@@ -77,9 +77,14 @@ from src.steering_ui import render_steering_companion
 from src.recommendation_service import (
     synchronize_recommendations,
 )
-
 from src.recommendation_ui import (
     render_mobile_guidance,
+)
+from src.augmentation_ui import (
+    render_steering_mode,
+    capture_presentation,
+    prepare_submission_augmentation,
+    render_response_augmentation,
 )
 from src.conversation_state import utc_now
 
@@ -304,17 +309,31 @@ unresolved = (
 # 3. APPLICATION HEADER AND CONVERSATION CONTROLS
 # ============================================================
 
-st.title(APP_NAME)
+# Use a compact heading and consolidate provider identity
+# and active task information into one caption.
+st.header(APP_NAME)
 
-# Identify the active conversational provider or synthetic workspace.
+task_turn_count = len(current_task_turns(state))
+turn_label = "turn" if task_turn_count == 1 else "turns"
+
+task_summary = (
+    f"Task {state['task_number']} · "
+    f"{task_turn_count} {turn_label}"
+)
+
 if is_synthetic:
-    st.caption("Scripted conversation · Local analytical inference")
+    st.caption(
+        f"Scripted conversation · Local analytical inference"
+        f" · {task_summary}"
+    )
+
     st.warning(
         f"Synthetic QA Workspace · {len(state['turns'])} "
         "scripted user turns · No Groq requests"
     )
 
-    # Keep the exit control available even when QA Mode is disabled.
+    # Preserve access to the live conversation independently
+    # of Developer / QA Mode.
     with st.sidebar:
         st.caption("Your live conversation is preserved.")
 
@@ -327,20 +346,30 @@ if is_synthetic:
             st.rerun()
 else:
     st.caption(
-        f"Conversational AI powered by {MODEL_DISPLAY_NAME} "
-        f"via {LLM_PROVIDER}"
+        f"{MODEL_DISPLAY_NAME} via {LLM_PROVIDER}"
+        f" · {task_summary}"
     )
 
-# Initialize conversation controls in both workspace modes.
-control_1, control_2, control_3 = st.columns([1, 1, 4])
-
 # ------------------------------------------------------------
-# 3.1 New conversation
+# 3.1 Compact workspace toolbar
 # ------------------------------------------------------------
 
+# Keep conversation actions, steering mode and layout selection
+# in one horizontal toolbar on desktop. Native Streamlit
+# columns handle narrower browser widths.
+control_1, control_2, control_3, control_4 = st.columns(
+    [1.3, 1.3, 2.0, 1.5],
+    gap="small",
+    vertical_alignment="bottom",
+)
+
+# New conversation.
 with control_1:
-    # Preserve operational history while replacing the live conversation.
-    if st.button("New Conversation", disabled=busy or is_synthetic):
+    if st.button(
+        "New Conversation",
+        disabled=busy or is_synthetic,
+        width="stretch",
+    ):
         record_event(events, state, "conversation_closed")
 
         st.session_state.conversation = create_conversation(
@@ -352,38 +381,44 @@ with control_1:
             st.session_state.conversation,
             "conversation_started",
         )
+
         st.rerun()
 
-# ------------------------------------------------------------
-# 3.2 New analytical task
-# ------------------------------------------------------------
-
+# New analytical task.
 with control_2:
-    # Reset the analytical boundary without discarding history.
-    if st.button("Start New Task", disabled=unresolved or is_synthetic):
+    if st.button(
+        "Start New Task",
+        disabled=unresolved or is_synthetic,
+        width="stretch",
+    ):
         start_new_task(state)
         record_event(events, state, "task_started")
         st.rerun()
 
-# ------------------------------------------------------------
-# 3.3 Active task summary
-# ------------------------------------------------------------
-
+# Steering intervention mode.
 with control_3:
-    st.caption(
-        f"Task {state['task_number']} · "
-        f"{len(current_task_turns(state))} user turns"
+    steering_mode = render_steering_mode(
+        disabled=unresolved or is_synthetic,
     )
 
-st.divider()
+# Workspace layout.
+with control_4:
+    layout_mode = st.radio(
+        "Workspace layout",
+        options=["Desktop", "Mobile"],
+        index=0,
+        horizontal=True,
+        key="workspace_layout",
+        help=(
+            "Desktop displays the conversation and Companion "
+            "side by side. Mobile provides full-width navigation."
+        ),
+    )
 
 # ------------------------------------------------------------
-# 3.4 Developer settings
+# 3.2 Developer settings
 # ------------------------------------------------------------
 
-# Initialize QA visibility in both live and synthetic modes.
-# This control changes presentation only; it does not trigger
-# analytical inference or conversational LLM requests.
 with st.sidebar:
     st.markdown("### Developer Settings")
 
@@ -393,21 +428,19 @@ with st.sidebar:
         key="developer_qa_mode",
         help=(
             "Inspect captured analytical inputs, predictions, "
-            "performance, and research provenance."
+            "performance and research provenance."
         ),
     )
+
+
 # ============================================================
 # 4. MAIN WORKSPACE LAYOUT
 # ============================================================
 
-# Desktop retains the existing side-by-side workspace.
-# Mobile provides independently navigable full-width views.
-#
-# Both layouts use the same conversation state, inference
-# services, recommendation decisions and analytical modules.
+# Preserve the established workspace dimensions and behavior.
+# Layout preference is now selected in the header toolbar.
 
 CHAT_TRANSCRIPT_HEIGHT = 550
-
 PROMPT_COMPOSER_ALLOWANCE = 70
 
 COMPANION_HEIGHT = (
@@ -417,26 +450,7 @@ COMPANION_HEIGHT = (
 
 MOBILE_TRANSCRIPT_HEIGHT = 360
 
-
-# ------------------------------------------------------------
-# Workspace layout preference
-# ------------------------------------------------------------
-
-layout_mode = st.radio(
-    "Workspace layout",
-    options=["Desktop", "Mobile"],
-    index=0,
-    horizontal=True,
-    key="workspace_layout",
-    label_visibility="collapsed",
-    help=(
-        "Desktop displays the conversation and Companion "
-        "side by side. Mobile provides full-width navigation."
-    ),
-)
-
 is_mobile = layout_mode == "Mobile"
-
 
 # ------------------------------------------------------------
 # Desktop workspace
@@ -484,6 +498,20 @@ else:
     show_companion = companion_column.open
 
 # ============================================================
+# CURRENT RECOMMENDATION PRESENTATION
+# ============================================================
+
+# Preserve the preceding rendered presentation for submission.
+# A new Streamlit run must not retroactively change the guidance
+# that was available when the user submitted their prompt.
+previous_presentation = st.session_state.get(
+    "next_prompt_presentation"
+)
+
+# Populated only by a workspace that actually renders guidance.
+presented_record = None
+
+# ============================================================
 # 5. CONVERSATIONAL WORKSPACE
 # ============================================================
 
@@ -522,22 +550,10 @@ with chat_column:
         # 5.2 Render existing conversation history
         # ----------------------------------------------------
 
-        # Track the task associated with the previously
-        # rendered exchange so that task transitions can
-        # be identified within the transcript.
         previous_task_id = None
 
-        # Reconstruct the visible conversation from persistent
-        # session state on every Streamlit rerun.
-        #
-        # Rendering an existing completed exchange must not
-        # trigger another LLM request.
         for turn in state["turns"]:
-
-            # Mark the beginning of each analytical task
-            # without removing earlier conversation messages.
             if turn["task_id"] != previous_task_id:
-
                 st.caption(
                     f"Task starting at conversation turn "
                     f"{turn['conversation_position']}"
@@ -545,41 +561,29 @@ with chat_column:
 
                 previous_task_id = turn["task_id"]
 
-            # Render the original user-submitted prompt.
-            # Streamlit Markdown supports formatted text,
-            # tables, and fenced code blocks.
+            # Always render the original user-submitted prompt.
             with st.chat_message("user"):
-
                 st.markdown(turn["user_prompt"])
 
-            # Display assistant responses only when the
-            # corresponding exchange completed successfully.
             if turn["status"] == "complete":
-
                 with st.chat_message("assistant"):
-
                     st.markdown(turn["assistant_response"])
 
-                    # Response metadata may be unavailable.
-                    # Use an empty dictionary as a safe fallback.
                     metadata = turn["response_metadata"] or {}
 
-                    # A length-limited response is retained but
-                    # identified as potentially truncated.
                     if metadata.get("finish_reason") == "length":
-
                         st.caption(
                             "Response reached the configured token limit."
                         )
 
-            # Failed exchanges remain visible so that the user
-            # understands which prompt requires recovery.
-            elif turn["status"] == "failed":
+                    # Expose historical augmentation only when
+                    # the corresponding request was acknowledged.
+                    render_response_augmentation(turn)
 
+            elif turn["status"] == "failed":
                 st.warning(
                     turn["error"] or "Response unavailable."
                 )
-
         # ----------------------------------------------------
         # 5.3 Generate a pending assistant response
         # ----------------------------------------------------
@@ -777,107 +781,53 @@ with chat_column:
             # =================================================
             # NORMAL CONVERSATIONAL LLM GENERATION
             # =================================================
+
+            # Reuse the augmentation snapshot captured when
+            # this user prompt was submitted.
             #
-            # Continue with the original, unmodified user prompt
-            # regardless of analytical availability.
+            # Retries must not regenerate augmentation or adopt
+            # recommendations produced by a later turn.
+            augmentation = (
+                    latest_turn.get("augmentation_analysis") or {}
+            )
 
-            # The provider updates this object incrementally
-            # while streaming the assistant response.
+            augmentation_instruction = (
+                augmentation.get("instruction", "")
+                if augmentation.get("status") == "prepared"
+                else ""
+            )
+
             metadata = ResponseMetadata()
-
-            # Initialize the reference before entering the
-            # try block so cleanup remains safe if client
-            # initialization itself fails.
             provider = None
 
             try:
-
-                # Establish an authenticated inference client.
                 provider = ChatProvider()
 
                 with st.chat_message("assistant"):
-
-                    # Stream visible assistant text directly
-                    # into the conversation interface.
-                    #
-                    # build_llm_history() supplies complete
-                    # conversation-level context, including
-                    # the current unresolved user prompt.
-                    #
-                    # No steering predictions or recommendations
-                    # are added to the LLM request.
-                    # =====================================================
-                    # POC LLM CONTEXT MANAGEMENT
-                    # =====================================================
-                    #
-                    # Bound the context transmitted to the hosted LLM to
-                    # support extended conversations within free-tier limits.
-                    #
-                    # Preserve the complete local conversation and all
-                    # analytical history. Only the provider request is reduced.
-
+                    # Supply the complete original conversation
+                    # history. The provider alone controls the
+                    # bounded context transmitted to Groq.
                     full_history = build_llm_history(state)
-
-                    # Retain up to three preceding user-assistant exchanges
-                    # plus the current user prompt.
-                    llm_history = full_history[-7:]
-
-                    # Use a conservative byte budget without introducing
-                    # an additional tokenizer dependency.
-                    #
-                    # Remove the oldest complete exchange when necessary.
-                    # Never truncate or discard the current user prompt.
-                    while (
-                            len(llm_history) > 1
-                            and sum(
-                        len(message["content"].encode("utf-8"))
-                        for message in llm_history
-                    ) > 6000
-                    ):
-                        llm_history = llm_history[2:]
-
-                    # Retain lightweight provenance for subsequent QA.
-                    latest_turn["llm_context_metadata"] = {
-                        "policy": "poc_bounded_context_v1",
-                        "total_messages": len(full_history),
-                        "transmitted_messages": len(llm_history),
-                        "omitted_messages": (
-                                len(full_history) - len(llm_history)
-                        ),
-                        "context_reduced": (
-                                len(llm_history) < len(full_history)
-                        ),
-                        "transmitted_content_bytes": sum(
-                            len(message["content"].encode("utf-8"))
-                            for message in llm_history
-                        ),
-                    }
 
                     response = st.write_stream(
                         provider.stream_response(
-                            llm_history,
+                            full_history,
                             metadata,
+                            augmentation_instruction=(
+                                augmentation_instruction
+                            ),
                         )
                     )
 
                 # --------------------------------------------
                 # Validate the generated response
                 # --------------------------------------------
-
-                # The provider should return visible text.
-                # Reject empty responses or unexpected return
-                # types instead of recording a false completion.
                 if not isinstance(response, str) or not response.strip():
-
                     raise RuntimeError(
                         "The provider returned no assistant text."
                     )
 
-                # Accept normal completion and token-limited
-                # completion. Other termination conditions are
-                # treated as unresolved generation failures.
                 if metadata.finish_reason not in {"stop", "length"}:
-
                     raise RuntimeError(
                         "The response stream did not complete normally."
                     )
@@ -885,20 +835,11 @@ with chat_column:
                 # --------------------------------------------
                 # Persist the completed exchange
                 # --------------------------------------------
-
-                # Convert the metadata dataclass to a dictionary
-                # and update the existing turn record.
-                #
-                # Do not append a second turn for the assistant
-                # response. The prompt and response belong to
-                # the same user-assistant exchange.
                 complete_turn(
                     latest_turn,
                     response,
                     asdict(metadata),
                 )
-                # Preserve successful attempt metadata without
-                # copying the generated assistant response.
 
                 record_event(
                     events,
@@ -909,32 +850,14 @@ with chat_column:
                 )
 
             except Exception as exc:
-
-                # --------------------------------------------
-                # Handle inference failures
-                # --------------------------------------------
-
                 # Preserve the original prompt and turn identity.
-                # Present a concise error rather than exposing
-                # potentially sensitive provider exception details.
-
-                # Retain the underlying analytical error in backend logs
-                # while allowing conversational generation to continue.
                 traceback.print_exc()
 
-                #
-                # A failed API request is not an analytical
-                # indication of user dissatisfaction.
                 fail_turn(
                     latest_turn,
                     f"Response unavailable ({type(exc).__name__}). "
                     "Please retry or discard the unresolved turn.",
                 )
-                # Retain the failure independently of the turn's
-                # mutable status and error fields.
-                #
-                # Capture the HTTP status when supplied by Groq,
-                # but never export the raw exception message.
 
                 record_event(
                     events,
@@ -947,21 +870,46 @@ with chat_column:
                 )
 
             finally:
-
                 # --------------------------------------------
-                # Release inference resources
+                # Capture actual provider context management
                 # --------------------------------------------
 
-                # Close the provider client regardless of
+                # The provider measures the request after adding
+                # augmentation and applying its context budget.
+                latest_turn["llm_context_metadata"] = {
+                    "policy": "provider_bounded_context_v2",
+                    "total_messages":
+                        metadata.total_history_messages,
+                    "transmitted_messages":
+                        metadata.transmitted_history_messages,
+                    "omitted_messages":
+                        metadata.omitted_history_messages,
+                    "context_reduced":
+                        metadata.context_reduced,
+                    "transmitted_content_bytes":
+                        metadata.transmitted_content_bytes,
+                }
+
+                # Preserve the latest attempt even when response
+                # generation fails. Full attempt-level event
+                # integration is handled separately.
+                latest_turn["last_augmentation_attempt"] = {
+                    "response_attempt_number":
+                        latest_turn["response_attempt_number"],
+                    "augmentation_requested":
+                        metadata.augmentation_requested,
+                    "augmentation_acknowledged":
+                        metadata.augmentation_acknowledged,
+                    "augmentation_instruction_bytes":
+                        metadata.augmentation_instruction_bytes,
+                }
+
+                # Release the provider client regardless of
                 # successful completion or inference failure.
                 if provider is not None:
                     provider.close()
 
-            # Refresh the application using the updated
-            # completed or failed turn state.
-            #
-            # This also refreshes the composer, task metrics,
-            # and technical diagnostics.
+            # Refresh the transcript, composer and Companion.
             st.rerun()
 
     # --------------------------------------------------------
@@ -1028,54 +976,100 @@ with chat_column:
     # MOBILE NEXT-PROMPT GUIDANCE
     # --------------------------------------------------------
 
-    # Display compact guidance directly above the mobile
-    # prompt composer.
-    #
-    # Desktop users already have access to recommendations
-    # in the adjacent Companion workspace.
-    #
-    # Do not record presentation when the Conversation tab
-    # is inactive or an assistant response remains unresolved.
+    # Both primary and supplementary messages are now shown
+    # directly above the active mobile conversation composer.
 
     if is_mobile and show_chat and not unresolved:
-
         try:
-
             mobile_recommendation = (
                 synchronize_recommendations(state)
             )
 
-            render_mobile_guidance(
+            presented_record = render_mobile_guidance(
                 mobile_recommendation
             )
 
         except Exception:
-
-            # Recommendation failure must not interfere
-            # with ordinary conversational functionality.
-
+            # Recommendation failures remain independent
+            # of ordinary conversational functionality.
             traceback.print_exc()
+
+            presented_record = None
+
     # --------------------------------------------------------
     # 5.5 Prompt composer
     # --------------------------------------------------------
 
-    # Prevent additional submissions while the previous
-    # exchange remains unresolved.
-    #
-    # A stable widget key identifies the composer across
-    # ordinary Streamlit reruns.
     prompt = st.chat_input(
         "What would you like to accomplish?",
         disabled=unresolved or is_synthetic,
         key="prompt_composer",
     )
 
-    # Register only nonempty user submissions.
-    if prompt and prompt.strip() and not is_synthetic:
-        # Register the prompt once and capture its stable identity.
-        # The event contains metadata only, not the prompt text.
+    if (
+            prompt
+            and prompt.strip()
+            and not is_synthetic
+            and show_chat
+    ):
+        # Desktop augmentation is available only when the
+        # Companion Overview is the active analytical view.
+        #
+        # Mobile augmentation uses guidance rendered directly
+        # above the Conversation composer.
+        navigation_key = (
+            f"companion_view_{state['conversation_id']}"
+        )
 
+        allow_visible = (
+                is_mobile
+                or st.session_state.get(navigation_key) == "Overview"
+        )
+
+        # Prepare augmentation BEFORE registering the prompt.
+        # Recommendation synchronization deliberately stops
+        # offering next-prompt guidance once a turn is unresolved.
+        try:
+            augmentation_snapshot = (
+                prepare_submission_augmentation(
+                    state,
+                    mode=steering_mode,
+                    layout_mode=layout_mode,
+                    presentation=previous_presentation,
+                    allow_visible=allow_visible,
+                )
+            )
+
+        except Exception:
+            # Augmentation must never prevent ordinary chat.
+            traceback.print_exc()
+
+            augmentation_snapshot = (
+                prepare_submission_augmentation(
+                    state,
+                    mode="advisory",
+                    layout_mode=layout_mode,
+                    presentation=None,
+                    allow_visible=False,
+                )
+            )
+
+            augmentation_snapshot["mode"] = steering_mode
+            augmentation_snapshot["status"] = "preparation_failed"
+
+        # Register the original user prompt without modification.
         submitted_turn = submit_prompt(state, prompt)
+
+        # Freeze augmentation for this specific user turn.
+        submitted_turn["augmentation_analysis"] = (
+            augmentation_snapshot
+        )
+
+        # The preceding presentation has now been consumed.
+        st.session_state.pop(
+            "next_prompt_presentation",
+            None,
+        )
 
         record_event(
             events,
@@ -1084,35 +1078,18 @@ with chat_column:
             turn=submitted_turn,
         )
 
-
-        # Request a fresh script execution so the newly
-        # registered pending turn is rendered and processed
-        # through the same generation workflow used for retries.
         st.rerun()
-
 
 # ============================================================
 # 6. STEERING COMPANION WORKSPACE
 # ============================================================
 
-# Reuse the same analytical interface in both layouts.
-#
-# Desktop:
-#     Fixed-height Companion beside the conversation.
-#
-# Mobile:
-#     Full-width Companion in a dedicated tab.
-#
-# Only render the mobile Companion when its tab is active.
-# This avoids recording exposure to recommendations that
-# were never presented in the active workspace.
+# Reuse the existing analytical interface in both layouts.
+# Only the active mobile Companion tab records presentation.
 
 if show_companion:
-
     with companion_column:
-
         if not is_mobile:
-
             st.subheader("Steering Companion")
 
         with st.container(
@@ -1120,11 +1097,40 @@ if show_companion:
             border=True,
             gap="xsmall",
         ):
-
-            render_steering_companion(
-                state,
-                qa_enabled=qa_enabled,
+            companion_recommendation = (
+                render_steering_companion(
+                    state,
+                    qa_enabled=qa_enabled,
+                )
             )
+
+            # On desktop, Overview presents guidance alongside
+            # the active conversational workspace.
+            #
+            # On mobile, the Companion tab is separate from
+            # the active prompt composer.
+            if not is_mobile:
+                presented_record = companion_recommendation
+
+# ------------------------------------------------------------
+# Capture guidance presented for the next user submission
+# ------------------------------------------------------------
+
+# Update the compact presentation snapshot only after the
+# workspace has actually rendered its recommendations.
+#
+# The next Streamlit run can use this record when handling
+# prompt submission, before any new recommendation is produced.
+if not is_synthetic and not unresolved and show_chat:
+    st.session_state["next_prompt_presentation"] = (
+        capture_presentation(
+            state,
+            presented_record,
+            layout_mode,
+        )
+    )
+else:
+    st.session_state["next_prompt_presentation"] = None
 
 # ============================================================
 # 7. DEVELOPMENT DIAGNOSTICS
@@ -1238,8 +1244,6 @@ with st.sidebar:
             # 7.5 SESSION EVENT HISTORY
             # ====================================================
 
-            # Summarize operational history for the active workspace.
-            # Live and synthetic event histories remain independent.
             with st.expander("Session Event History"):
                 summary = summarize_events(events)
 
@@ -1268,23 +1272,69 @@ with st.sidebar:
                     else "Unavailable",
                 )
 
-                st.metric("Failed attempts", summary["failed_attempts"])
-                st.metric("Retries", summary["retries"])
-                st.metric("Discarded turns", summary["discarded_turns"])
-                st.caption(f"{summary['total_events']} events recorded")
+                st.metric(
+                    "Failed attempts",
+                    summary["failed_attempts"],
+                )
 
-                # Display recent events in reverse chronological order.
-                # Retain the complete history for export.
+                st.metric("Retries", summary["retries"])
+                st.metric(
+                    "Discarded turns",
+                    summary["discarded_turns"],
+                )
+
+                # Count recorded terminal attempts independently
+                # of the number of augmented user submissions.
+                augmented_attempts = [
+                    event
+                    for event in events
+                    if event["event_type"] in (
+                        "response_completed",
+                        "response_failed",
+                    )
+                       and event.get("augmentation_requested") is True
+                ]
+
+                acknowledged_attempts = sum(
+                    event.get("augmentation_acknowledged") is True
+                    for event in augmented_attempts
+                )
+
+                st.caption(
+                    f"{len(augmented_attempts)} recorded augmented "
+                    f"attempts · {acknowledged_attempts} acknowledged"
+                )
+
+                st.caption(
+                    f"{summary['total_events']} events recorded"
+                )
+
+                # Inspect recent events without introducing
+                # additional analytical computation.
                 if events:
-                    recent_events = [
-                        {
+                    recent_events = []
+
+                    for event in reversed(events[-20:]):
+                        augmentation = (
+                                event.get("augmentation") or {}
+                        )
+
+                        recent_events.append({
                             "Event": event["event_type"],
                             "Task turn": event["task_position"],
                             "Attempt": event["response_attempt"],
+                            "Mode": augmentation.get("mode"),
+                            "Augmentation": augmentation.get(
+                                "status"
+                            ),
+                            "Requested": event.get(
+                                "augmentation_requested"
+                            ),
+                            "Acknowledged": event.get(
+                                "augmentation_acknowledged"
+                            ),
                             "HTTP": event["http_status"],
-                        }
-                        for event in reversed(events[-20:])
-                    ]
+                        })
 
                     st.dataframe(
                         recent_events,
@@ -1292,7 +1342,6 @@ with st.sidebar:
                         width="stretch",
                     )
 
-                # Distinguish synthetic and live operational exports.
                 event_filename = (
                     "companion_synthetic_events.json"
                     if is_synthetic
@@ -1307,6 +1356,7 @@ with st.sidebar:
                     key="export_session_events",
                     on_click="ignore",
                 )
+                
         # ====================================================
         # 7.6 CONSOLIDATED RESEARCH EXPORT
         # ====================================================
