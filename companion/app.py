@@ -56,6 +56,12 @@ if str(REPOSITORY_ROOT) not in sys.path:
 
 import streamlit as st
 
+from src.public_access import (
+    PUBLIC_MODE,
+    MAX_PROMPT_CHARS,
+    MAX_CONVERSATION_TURNS,
+    reserve_prompt_attempt,
+)
 from src.config import (
     APP_NAME,
     LLM_API_KEY,
@@ -224,6 +230,18 @@ def get_aggravation_specification():
 # create new session identities.
 if "session_id" not in st.session_state:
     st.session_state.session_id = new_id()
+
+# Keep usage restrictions independent of conversation resets.
+if "public_prompt_attempts" not in st.session_state:
+    st.session_state.public_prompt_attempts = []
+
+public_prompt_attempts = (
+    st.session_state.public_prompt_attempts
+)
+
+# Public sessions cannot enter or retain a synthetic workspace.
+if PUBLIC_MODE:
+    st.session_state.pop("synthetic_workspace", None)
 
 # Maintain event history independently of the active
 # conversation so conversation resets do not erase QA records.
@@ -449,19 +467,24 @@ with control_5:
 # 3.2 Developer settings
 # ------------------------------------------------------------
 
-with st.sidebar:
-    st.markdown("### Developer Settings")
+# Public visitors cannot enable research diagnostics.
+# The permission is determined by server configuration.
+qa_enabled = False
 
-    qa_enabled = st.checkbox(
-        "Developer / QA Mode",
-        value=False,
-        key="developer_qa_mode",
-        help=(
-            "Inspect captured analytical inputs, predictions, "
-            "performance and research provenance."
-        ),
-    )
+if not PUBLIC_MODE:
 
+    with st.sidebar:
+        st.markdown("### Developer Settings")
+
+        qa_enabled = st.checkbox(
+            "Developer / QA Mode",
+            value=False,
+            key="developer_qa_mode",
+            help=(
+                "Inspect captured analytical inputs, predictions, "
+                "performance and research provenance."
+            ),
+        )
 
 # ============================================================
 # 4. MAIN WORKSPACE LAYOUT
@@ -1026,26 +1049,34 @@ with chat_column:
 
             if st.button("Retry response"):
 
-                # Return the same exchange to pending status.
-                # Preserve the original prompt, turn identifier,
-                # task membership, and submission timestamp.
-                latest_turn["status"] = "pending"
-                latest_turn["error"] = None
+                rejection = None
 
-                # Record the user's explicit retry action.
-                # The next generation attempt will receive
-                # a new attempt number.
+                if PUBLIC_MODE:
+                    rejection = reserve_prompt_attempt(
+                        public_prompt_attempts,
+                        latest_turn["user_prompt"],
+                        len(state["turns"]),
+                        retry=True,
+                    )
 
-                record_event(
-                    events,
-                    state,
-                    "response_retried",
-                    turn=latest_turn,
-                )
+                if rejection:
 
-                # The next rerun will process the pending turn
-                # through the standard inference workflow.
-                st.rerun()
+                    st.warning(rejection)
+
+                else:
+
+                    # Preserve the original prompt and identity.
+                    latest_turn["status"] = "pending"
+                    latest_turn["error"] = None
+
+                    record_event(
+                        events,
+                        state,
+                        "response_retried",
+                        turn=latest_turn,
+                    )
+
+                    st.rerun()
 
         with discard_col:
 
@@ -1096,16 +1127,54 @@ with chat_column:
     # 5.5 Prompt composer
     # --------------------------------------------------------
 
+    conversation_limit_reached = (
+        PUBLIC_MODE
+        and len(state["turns"]) >= MAX_CONVERSATION_TURNS
+    )
+
+    if conversation_limit_reached:
+
+        st.caption(
+            "This conversation has reached the public "
+            "demonstration limit of 30 turns. "
+            "Start a new conversation to continue."
+        )
+
     prompt = st.chat_input(
         "What would you like to accomplish?",
-        disabled=unresolved or is_synthetic,
+        disabled=(
+            unresolved
+            or is_synthetic
+            or conversation_limit_reached
+        ),
+        max_chars=(
+            MAX_PROMPT_CHARS if PUBLIC_MODE else None
+        ),
         key="prompt_composer",
     )
+
+    # Validate incoming prompts on the server before creating
+    # a turn or executing analytical inference.
+    if PUBLIC_MODE and prompt:
+        if unresolved or is_synthetic or not show_chat:
+            prompt = None
+
+        else:
+            rejection = reserve_prompt_attempt(
+                public_prompt_attempts,
+                prompt,
+                len(state["turns"]),
+            )
+
+            if rejection:
+                st.warning(rejection)
+                prompt = None
 
     if (
             prompt
             and prompt.strip()
             and not is_synthetic
+            and not unresolved
             and show_chat
     ):
         navigation_key = (
