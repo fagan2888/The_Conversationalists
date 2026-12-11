@@ -9,7 +9,8 @@ import unittest
 from companion.src.public_access import (
     reserve_prompt_attempt,
 )
-
+from unittest.mock import patch
+from companion.src import public_access
 
 class TestPublicAccess(unittest.TestCase):
 
@@ -128,6 +129,28 @@ class TestPublicAccess(unittest.TestCase):
                 attempts, "Hello", 0, now=200
             )
         )
+
+    def test_public_logging_excludes_exception_text(self):
+        with patch.object(public_access, "PUBLIC_MODE", True):
+            with self.assertLogs("companion", level="WARNING") as captured:
+                try:
+                    raise RuntimeError("sensitive request content")
+                except RuntimeError:
+                    public_access.log_current_exception()
+
+        output = "\n".join(captured.output)
+        self.assertIn("RuntimeError", output)
+        self.assertNotIn("sensitive request content", output)
+
+    def test_research_logging_preserves_traceback(self):
+        with patch.object(public_access, "PUBLIC_MODE", False):
+            with patch.object(public_access.traceback, "print_exc") as report:
+                try:
+                    raise RuntimeError("research diagnostic")
+                except RuntimeError:
+                    public_access.log_current_exception()
+
+                report.assert_called_once()
 
 
 if __name__ == "__main__":

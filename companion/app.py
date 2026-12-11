@@ -61,7 +61,9 @@ from src.public_access import (
     MAX_PROMPT_CHARS,
     MAX_CONVERSATION_TURNS,
     reserve_prompt_attempt,
+    log_current_exception,
 )
+from src.provider_budget import PublicRequestBlocked
 from src.config import (
     APP_NAME,
     LLM_API_KEY,
@@ -353,6 +355,14 @@ unresolved = (
 # Use a compact heading and consolidate provider identity
 # and active task information into one caption.
 st.header(APP_NAME)
+if PUBLIC_MODE:
+    st.caption(
+        "**Research demonstration.** Prompts and relevant conversation "
+        "history are processed by hosted AI models through Groq. "
+        "Do not submit personal, confidential or sensitive information. "
+        "AI-generated responses may be inaccurate. Usage limits apply. "
+        "[Data processing information](https://console.groq.com/docs/your-data)"
+    )
 
 task_turn_count = len(current_task_turns(state))
 conversation_turn_count = len(state["turns"])
@@ -412,10 +422,15 @@ control_1, control_2, control_3, control_4, control_5 = st.columns(
 with control_1:
     if st.button(
         "New Conversation",
-        disabled=busy or is_synthetic,
+        disabled=(
+            busy or is_synthetic
+            or (PUBLIC_MODE and not state["turns"])
+        ),
         width="stretch",
     ):
         record_event(events, state, "conversation_closed")
+        if PUBLIC_MODE:
+            events.clear()
 
         st.session_state.conversation = create_conversation(
             st.session_state.session_id
@@ -432,7 +447,10 @@ with control_1:
 with control_2:
     if st.button(
         "Start New Task",
-        disabled=unresolved or is_synthetic,
+        disabled=(
+            unresolved or is_synthetic
+            or (PUBLIC_MODE and not current_task_turns(state))
+        ),
         width="stretch",
     ):
         start_new_task(state)
@@ -721,7 +739,7 @@ with chat_column:
                     # Print the complete exception traceback to the backend
                     # terminal for local development and troubleshooting.
                     # Do not expose detailed exceptions in the user interface.
-                    traceback.print_exc()
+                    log_current_exception()
 
                     latest_turn["steering_analysis"] = {
                         "prediction": {
@@ -772,7 +790,7 @@ with chat_column:
                 except Exception as exc:
 
                     # Backend diagnostics for local development.
-                    traceback.print_exc()
+                    log_current_exception()
 
                     # Unavailable inference is not a negative
                     # DSAT classification. Preserve missingness.
@@ -826,7 +844,7 @@ with chat_column:
 
                 except Exception as exc:
 
-                    traceback.print_exc()
+                    log_current_exception()
 
                     # A technical measurement failure must not
                     # become a fabricated zero-intensity result.
@@ -859,6 +877,7 @@ with chat_column:
 
             metadata = ResponseMetadata()
             provider = None
+            raw_response_stream = None
             raw_augmented_chunks = []
 
             if augmentation_instruction:
@@ -876,11 +895,13 @@ with chat_column:
                     # bounded context transmitted to Groq.
                     full_history = build_llm_history(state)
 
-                    response_stream = provider.stream_response(
+                    raw_response_stream = provider.stream_response(
                         full_history,
                         metadata,
                         augmentation_instruction=augmentation_instruction,
                     )
+
+                    response_stream = raw_response_stream
 
                     if augmentation_instruction:
                         response_stream = stream_steering_response(
@@ -922,13 +943,30 @@ with chat_column:
                 )
 
             except Exception as exc:
-                # Preserve the original prompt and turn identity.
-                traceback.print_exc()
-
+                log_current_exception()
+                if isinstance(exc, PublicRequestBlocked):
+                    error_message = str(exc)
+                elif (
+                        PUBLIC_MODE
+                        and getattr(exc, "status_code", None) == 429
+                ):
+                    error_message = (
+                        "The AI service has temporarily reached "
+                        "its usage allowance. Please try again later."
+                    )
+                elif PUBLIC_MODE:
+                    error_message = (
+                        "The response is temporarily unavailable. "
+                        "Please retry or discard the unresolved turn."
+                    )
+                else:
+                    error_message = (
+                        f"Response unavailable ({type(exc).__name__}). "
+                        "Please retry or discard the unresolved turn."
+                    )
                 fail_turn(
                     latest_turn,
-                    f"Response unavailable ({type(exc).__name__}). "
-                    "Please retry or discard the unresolved turn.",
+                    error_message,
                 )
 
                 record_event(
@@ -1024,10 +1062,15 @@ with chat_column:
                     ),
                 })
 
-                # Release the provider client regardless of
-                # successful completion or inference failure.
-                if provider is not None:
-                    provider.close()
+                # Explicitly close the underlying stream, including
+                # interrupted or partially consumed responses.
+                try:
+                    if raw_response_stream is not None:
+                        raw_response_stream.close()
+
+                finally:
+                    if provider is not None:
+                        provider.close()
 
             # Refresh the transcript, composer and Companion.
             st.rerun()
@@ -1120,7 +1163,7 @@ with chat_column:
             )
 
         except Exception:
-            traceback.print_exc()
+            log_current_exception()
             presented_record = None
 
     # --------------------------------------------------------
@@ -1199,7 +1242,7 @@ with chat_column:
             )
 
         except Exception:
-            traceback.print_exc()
+            log_current_exception()
 
             augmentation_snapshot = (
                 prepare_submission_augmentation(
@@ -1580,7 +1623,7 @@ with st.sidebar:
                 )
 
             except Exception:
-                traceback.print_exc()
+                log_current_exception()
 
                 st.error(
                     "Export could not be prepared. "
@@ -1710,7 +1753,7 @@ with st.sidebar:
 
                 except Exception:
 
-                    traceback.print_exc()
+                    log_current_exception()
 
                     progress_bar.empty()
 

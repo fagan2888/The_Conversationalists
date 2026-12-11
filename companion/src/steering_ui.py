@@ -54,7 +54,7 @@ from .profile_ui import (
     render_outcome_trajectory,
     render_profile_qa,
 )
-import traceback
+from .public_access import log_current_exception
 
 from .recommendation_service import (
     synchronize_recommendations,
@@ -761,7 +761,7 @@ def render_steering_companion(
         )
 
     except Exception:
-        traceback.print_exc()
+        log_current_exception()
 
         recommendation = {
             "position": len(current_task_turns(state)),

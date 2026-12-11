@@ -45,7 +45,7 @@ DESIGN AND SCIENTIFIC INVARIANTS
 - Detailed analytical views remain independently accessible.
 """
 
-import traceback
+from .public_access import log_current_exception
 
 import altair as alt
 import pandas as pd
@@ -134,7 +134,7 @@ def _available_benchmark_service():
 
     except Exception:
 
-        traceback.print_exc()
+        log_current_exception()
 
         st.warning(
             "Historical references are currently unavailable."

@@ -70,3 +70,7 @@ textColor = "#203145"
 backgroundColor = "#17324F"
 secondaryBackgroundColor = "#1C3046"
 textColor = "#E4EAF0"
+
+
+[client]
+showErrorDetails = "none"

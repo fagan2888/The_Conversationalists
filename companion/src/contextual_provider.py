@@ -15,6 +15,11 @@ from time import perf_counter
 from groq import Groq
 
 from .config import LLM_API_KEY
+from .provider_budget import (
+    PublicRequestBlocked,
+    reserve_provider_request,
+    release_provider_request,
+)
 from .contextual_recommendations import (
     MAX_PAYLOAD_BYTES,
     MAX_CONTEXTUAL_SUGGESTIONS,
@@ -339,6 +344,7 @@ def reason_about_recommendations(payload):
     metadata = result["metadata"]
     client = None
     started_at = None
+    acquired = False
 
     try:
         # Validate the complete internal request before inference.
@@ -392,6 +398,10 @@ def reason_about_recommendations(payload):
         if not LLM_API_KEY:
             result["status"] = "credentials_unavailable"
             return result
+
+        acquired = reserve_provider_request(
+            "contextual", messages
+        )
 
         client = Groq(
             api_key=LLM_API_KEY,
@@ -459,6 +469,12 @@ def reason_about_recommendations(payload):
         result["response"] = parsed
         result["status"] = "parsed"
 
+    except PublicRequestBlocked as exc:
+
+        result["status"] = "public_limit"
+        result["error_type"] = type(exc).__name__
+        metadata["error_category"] = "public_limit"
+
     except json.JSONDecodeError:
         result["status"] = "invalid_json"
         result["error_type"] = "JSONDecodeError"
@@ -482,11 +498,13 @@ def reason_about_recommendations(payload):
     finally:
         if started_at is not None:
             metadata["latency_seconds"] = perf_counter() - started_at
-
-        if client is not None:
-            try:
-                client.close()
-            except Exception:
-                pass
+        try:
+            if client is not None:
+                try:
+                    client.close()
+                except Exception:
+                    pass
+        finally:
+            release_provider_request(acquired)
 
     return result

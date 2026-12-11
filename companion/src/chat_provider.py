@@ -36,7 +36,10 @@ from .config import (
     SYSTEM_PROMPT,
 )
 from .contextual_recommendations import bounded_text
-
+from .provider_budget import (
+    reserve_provider_request,
+    release_provider_request,
+)
 
 # ============================================================
 # 1. CONTEXT MANAGEMENT CONFIGURATION
@@ -363,8 +366,13 @@ class ChatProvider:
 
         start = perf_counter()
         stream = None
+        acquired = False
 
         try:
+            acquired = reserve_provider_request(
+                "chat", messages
+            )
+
             metadata.augmentation_requested = bool(instruction)
 
             stream = self.client.chat.completions.create(
@@ -418,9 +426,11 @@ class ChatProvider:
         finally:
             # Capture elapsed time for successful and failed requests.
             metadata.latency_seconds = perf_counter() - start
-
-            if stream is not None:
-                stream.close()
+            try:
+                if stream is not None:
+                    stream.close()
+            finally:
+                release_provider_request(acquired)
 
     def close(self):
         """Release resources held by the provider client."""

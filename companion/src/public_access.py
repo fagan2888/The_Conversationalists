@@ -8,7 +8,9 @@ interactive conversational usage.
 
 import os
 from time import monotonic
-
+import logging
+import sys
+import traceback
 
 # ============================================================
 # PUBLIC DEPLOYMENT CONFIGURATION
@@ -103,3 +105,14 @@ def reserve_prompt_attempt(
     attempts.append(now)
 
     return None
+
+def log_current_exception():
+    """Preserve research diagnostics without exposing public request data."""
+    if PUBLIC_MODE:
+        error_type = sys.exc_info()[0]
+        logging.getLogger("companion").warning(
+            "Application operation failed (%s).",
+            error_type.__name__ if error_type else "UnknownError",
+        )
+    else:
+        traceback.print_exc()
