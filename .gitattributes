@@ -1,0 +1,3 @@
+# Preserve byte-level integrity of frozen analytical artifacts.
+# Runtime services validate these assets using SHA-256 checksums.
+data/local_artifacts/** -text

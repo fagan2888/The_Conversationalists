@@ -1,0 +1,47 @@
+{
+  "classifier": "SVM-03",
+  "configuration_path": "2.3.3/final/inference_configuration.json",
+  "configuration_sha256": "2366af28cb24160a0fe4353c5e67f834a224683b64cad477a949d69b111a63f4",
+  "configuration_version": "svm03-platt-prevalence-aware-1.0.0",
+  "created_utc": "2026-11-27T06:49:53.302862+00:00",
+  "limitations": [
+    "Calibration and threshold fitting use the same eligible human-reviewed Dev reference.",
+    "Final-fit Dev results are integrity diagnostics, not independent validation.",
+    "The No Steering advisory is imperfect, especially for Original Gold misses.",
+    "2.4.1 must honor uncertainty_policy.scope and disable uncertainty-triggered automatic abstention for valid predictions."
+  ],
+  "source_artifacts": {
+    "model_configurations": {
+      "path": "2.1.1/final/model_configurations.json",
+      "sha256": "18f540fbe1c635ed3f24de6202bb25bd81534539d7cee2e7a4841a56d4f8af6c"
+    },
+    "model_linear_svm": {
+      "path": "2.1.1/final/models/linear_svm.joblib",
+      "sha256": "6e6a0911293fb426a330e218cbcb98a5c479414262828d1f813928c02783719c"
+    },
+    "preprocessor": {
+      "path": "2.1.1/final/models/preprocessor.joblib",
+      "sha256": "1aa6762c665e1d019eae074dbbecf244c3455f780266fabad80812580260e283"
+    },
+    "thresholds_linear_svm": {
+      "path": "2.1.1/final/models/linear_svm_decision_thresholds.json",
+      "sha256": "4bc0db85086ed2599512bf680d2a8e7587e979e1bcc91308bb601c3a60453173"
+    }
+  },
+  "source_manifests": {
+    "1.4.2": "fd6b264a955671671da57fb802faed308aaff1e599ac40493914abd687947314",
+    "2.1.1": "ae711d76fbd95add6cda1241c9ffeb9b60149d22b1b26e22c438f570a696b6ae",
+    "2.3.2_selection": "20233eed36b0356f99ddfa08728c93f56c349181105fea4e8453e217a0b8cb9c"
+  },
+  "status": "frozen",
+  "taxonomy_version": "1.3",
+  "verification": {
+    "category_decisions": 2984,
+    "no_steering_advisory_flag_parity": true,
+    "no_steering_flagged_turns": 24,
+    "probability_margin_decision_parity": true,
+    "protected_test_accessed": false,
+    "saved_coefficient_parity": true,
+    "turns": 373
+  }
+}

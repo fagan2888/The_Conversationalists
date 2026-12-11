@@ -1,0 +1,703 @@
+{
+  "bundle_version": "steering-svm03-platt-1.1.0",
+  "schema_version": "1.1.0",
+  "created_utc": "2026-11-28T07:06:10.092865+00:00",
+  "configuration_sha256": "236c7f0ec4ddeaa604dce0ef4e1d4e7f19ec2522e0cc0fe89cc51345a51b418f",
+  "configuration": {
+    "model_id": "SVM-03",
+    "family": "linear_svm",
+    "bundle_version": "steering-svm03-platt-1.1.0",
+    "schema_version": "1.1.0",
+    "taxonomy_version": "1.3",
+    "configuration_version": "svm03-platt-prevalence-aware-1.0.0",
+    "configuration_sha256": "2366af28cb24160a0fe4353c5e67f834a224683b64cad477a949d69b111a63f4",
+    "labels": [
+      "goal_specification",
+      "context_provision",
+      "requirements_constraints",
+      "clarification_elaboration",
+      "correction_revision",
+      "approach_exploration_brainstorming",
+      "verification_challenge",
+      "collaborative_task_management"
+    ],
+    "score_type": "margin",
+    "thresholds": {
+      "goal_specification": 0.6883813925131382,
+      "context_provision": 0.0985934085963859,
+      "requirements_constraints": 0.021697195013106817,
+      "clarification_elaboration": -0.24104122903305455,
+      "correction_revision": -0.7172616909661416,
+      "approach_exploration_brainstorming": -0.6312477053039142,
+      "verification_challenge": -0.13889464496676102,
+      "collaborative_task_management": -0.7713439909077626
+    },
+    "probability_thresholds": {
+      "goal_specification": 0.23,
+      "context_provision": 0.28,
+      "requirements_constraints": 0.48,
+      "clarification_elaboration": 0.3,
+      "correction_revision": 0.38,
+      "approach_exploration_brainstorming": 0.1,
+      "verification_challenge": 0.2,
+      "collaborative_task_management": 0.1
+    },
+    "threshold_source": "2.3.3 Prevalence-Aware (grouped-OOF Dev)",
+    "calibration": {
+      "goal_specification": {
+        "a": 1.9452530795962584,
+        "b": -2.547387229647477
+      },
+      "context_provision": {
+        "a": 0.9491326361931879,
+        "b": -1.038039830653211
+      },
+      "requirements_constraints": {
+        "a": 2.037260134457445,
+        "b": -0.1242455381032879
+      },
+      "clarification_elaboration": {
+        "a": 2.8292036880048483,
+        "b": -0.16534312624566436
+      },
+      "correction_revision": {
+        "a": 2.7556965005990945,
+        "b": 1.4870073064904796
+      },
+      "approach_exploration_brainstorming": {
+        "a": 2.151221415068578,
+        "b": -0.8392709954735402
+      },
+      "verification_challenge": {
+        "a": 2.2502586952534953,
+        "b": -1.0737454785592895
+      },
+      "collaborative_task_management": {
+        "a": 2.8065465185439074,
+        "b": -0.0324117850542748
+      }
+    },
+    "calibration_status": "calibrated (2.3.3 Platt)",
+    "uncertainty_policy": {
+      "action": "advisory_flag_only",
+      "automatic_abstention": false,
+      "distance_units": "calibrated_probability",
+      "invalid_or_unavailable_input_is_not_no_steering": true,
+      "margin_band_interpretation": "lower-side-equivalent_for_no_steering_only",
+      "name": "no_steering_advisory_0p05",
+      "probability_band": 0.05,
+      "scope": "predicted_no_steering_only",
+      "turn_flag_rule": "no_steering AND any(abs(prob_i - prob_threshold_i) <= 0.05)"
+    },
+    "context": {
+      "window": "short",
+      "max_exchanges": 1,
+      "char_budget": 8000,
+      "message_cap": 3000
+    },
+    "numeric_features": [
+      "prompt_char_count",
+      "prompt_word_count",
+      "prompt_question_mark_count",
+      "prompt_digit_count",
+      "prompt_list_marker_count",
+      "prompt_has_code_fence",
+      "previous_prompt_char_count",
+      "previous_prompt_word_count",
+      "prompt_char_change",
+      "prompt_word_change",
+      "prompt_char_relative_change",
+      "prompt_word_relative_change",
+      "prompt_previous_jaccard",
+      "cumulative_prompt_chars",
+      "cumulative_prompt_words",
+      "previous_response_char_count",
+      "previous_response_word_count",
+      "previous_response_question_mark_count",
+      "previous_response_digit_count",
+      "previous_response_list_marker_count",
+      "previous_response_has_code_fence",
+      "previous_response_to_prompt_char_ratio",
+      "previous_response_to_prompt_word_ratio",
+      "current_prompt_to_previous_response_char_ratio",
+      "current_prompt_to_previous_response_word_ratio",
+      "previous_exchange_jaccard",
+      "current_prompt_previous_response_jaccard",
+      "historical_assistant_gap_minutes",
+      "n_prior_exchanges"
+    ],
+    "key_columns": [
+      "HF_conversation_id",
+      "episode_id",
+      "turn_id"
+    ],
+    "input_fields": [
+      {
+        "name": "user_prompt",
+        "required": true,
+        "dtype": "string",
+        "description": "Current prompt"
+      },
+      {
+        "name": "history_messages",
+        "required": false,
+        "dtype": "list[{role, content}]",
+        "description": "Completed prior exchanges, oldest first"
+      },
+      {
+        "name": "context_available",
+        "required": false,
+        "dtype": "bool",
+        "description": "False when required history was unavailable"
+      },
+      {
+        "name": "prompt_char_count",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "prompt_word_count",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "prompt_question_mark_count",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "prompt_digit_count",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "prompt_list_marker_count",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "prompt_has_code_fence",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "previous_prompt_char_count",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "previous_prompt_word_count",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "prompt_char_change",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "prompt_word_change",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "prompt_char_relative_change",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "prompt_word_relative_change",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "prompt_previous_jaccard",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "cumulative_prompt_chars",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "cumulative_prompt_words",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "previous_response_char_count",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "previous_response_word_count",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "previous_response_question_mark_count",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "previous_response_digit_count",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "previous_response_list_marker_count",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "previous_response_has_code_fence",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "previous_response_to_prompt_char_ratio",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "previous_response_to_prompt_word_ratio",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "current_prompt_to_previous_response_char_ratio",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "current_prompt_to_previous_response_word_ratio",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "previous_exchange_jaccard",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "current_prompt_previous_response_jaccard",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "historical_assistant_gap_minutes",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "n_prior_exchanges",
+        "required": false,
+        "dtype": "float",
+        "description": "Frozen engineered feature; NaN handled by fitted preprocessor"
+      },
+      {
+        "name": "HF_conversation_id",
+        "required": false,
+        "dtype": "string",
+        "description": "Source identifier"
+      },
+      {
+        "name": "episode_id",
+        "required": false,
+        "dtype": "string",
+        "description": "Source identifier"
+      },
+      {
+        "name": "turn_id",
+        "required": false,
+        "dtype": "string",
+        "description": "Source identifier"
+      }
+    ],
+    "output_fields": [
+      {
+        "name": "HF_conversation_id",
+        "dtype": "string",
+        "description": "Source identifier"
+      },
+      {
+        "name": "episode_id",
+        "dtype": "string",
+        "description": "Source identifier"
+      },
+      {
+        "name": "turn_id",
+        "dtype": "string",
+        "description": "Source identifier"
+      },
+      {
+        "name": "inference_status",
+        "dtype": "string",
+        "description": "Scoring status"
+      },
+      {
+        "name": "status_reason",
+        "dtype": "string",
+        "description": "Reason if scoring failed"
+      },
+      {
+        "name": "score_goal_specification",
+        "dtype": "float64",
+        "description": "Raw SVM margin"
+      },
+      {
+        "name": "score_context_provision",
+        "dtype": "float64",
+        "description": "Raw SVM margin"
+      },
+      {
+        "name": "score_requirements_constraints",
+        "dtype": "float64",
+        "description": "Raw SVM margin"
+      },
+      {
+        "name": "score_clarification_elaboration",
+        "dtype": "float64",
+        "description": "Raw SVM margin"
+      },
+      {
+        "name": "score_correction_revision",
+        "dtype": "float64",
+        "description": "Raw SVM margin"
+      },
+      {
+        "name": "score_approach_exploration_brainstorming",
+        "dtype": "float64",
+        "description": "Raw SVM margin"
+      },
+      {
+        "name": "score_verification_challenge",
+        "dtype": "float64",
+        "description": "Raw SVM margin"
+      },
+      {
+        "name": "score_collaborative_task_management",
+        "dtype": "float64",
+        "description": "Raw SVM margin"
+      },
+      {
+        "name": "prob_goal_specification",
+        "dtype": "float64",
+        "description": "Frozen Platt probability"
+      },
+      {
+        "name": "prob_context_provision",
+        "dtype": "float64",
+        "description": "Frozen Platt probability"
+      },
+      {
+        "name": "prob_requirements_constraints",
+        "dtype": "float64",
+        "description": "Frozen Platt probability"
+      },
+      {
+        "name": "prob_clarification_elaboration",
+        "dtype": "float64",
+        "description": "Frozen Platt probability"
+      },
+      {
+        "name": "prob_correction_revision",
+        "dtype": "float64",
+        "description": "Frozen Platt probability"
+      },
+      {
+        "name": "prob_approach_exploration_brainstorming",
+        "dtype": "float64",
+        "description": "Frozen Platt probability"
+      },
+      {
+        "name": "prob_verification_challenge",
+        "dtype": "float64",
+        "description": "Frozen Platt probability"
+      },
+      {
+        "name": "prob_collaborative_task_management",
+        "dtype": "float64",
+        "description": "Frozen Platt probability"
+      },
+      {
+        "name": "pred_goal_specification",
+        "dtype": "Int8",
+        "description": "Binary steering decision"
+      },
+      {
+        "name": "pred_context_provision",
+        "dtype": "Int8",
+        "description": "Binary steering decision"
+      },
+      {
+        "name": "pred_requirements_constraints",
+        "dtype": "Int8",
+        "description": "Binary steering decision"
+      },
+      {
+        "name": "pred_clarification_elaboration",
+        "dtype": "Int8",
+        "description": "Binary steering decision"
+      },
+      {
+        "name": "pred_correction_revision",
+        "dtype": "Int8",
+        "description": "Binary steering decision"
+      },
+      {
+        "name": "pred_approach_exploration_brainstorming",
+        "dtype": "Int8",
+        "description": "Binary steering decision"
+      },
+      {
+        "name": "pred_verification_challenge",
+        "dtype": "Int8",
+        "description": "Binary steering decision"
+      },
+      {
+        "name": "pred_collaborative_task_management",
+        "dtype": "Int8",
+        "description": "Binary steering decision"
+      },
+      {
+        "name": "uncertain_goal_specification",
+        "dtype": "boolean",
+        "description": "Near threshold only for a valid No Steering prediction"
+      },
+      {
+        "name": "uncertain_context_provision",
+        "dtype": "boolean",
+        "description": "Near threshold only for a valid No Steering prediction"
+      },
+      {
+        "name": "uncertain_requirements_constraints",
+        "dtype": "boolean",
+        "description": "Near threshold only for a valid No Steering prediction"
+      },
+      {
+        "name": "uncertain_clarification_elaboration",
+        "dtype": "boolean",
+        "description": "Near threshold only for a valid No Steering prediction"
+      },
+      {
+        "name": "uncertain_correction_revision",
+        "dtype": "boolean",
+        "description": "Near threshold only for a valid No Steering prediction"
+      },
+      {
+        "name": "uncertain_approach_exploration_brainstorming",
+        "dtype": "boolean",
+        "description": "Near threshold only for a valid No Steering prediction"
+      },
+      {
+        "name": "uncertain_verification_challenge",
+        "dtype": "boolean",
+        "description": "Near threshold only for a valid No Steering prediction"
+      },
+      {
+        "name": "uncertain_collaborative_task_management",
+        "dtype": "boolean",
+        "description": "Near threshold only for a valid No Steering prediction"
+      },
+      {
+        "name": "n_tactics",
+        "dtype": "Int8",
+        "description": "Positive category count"
+      },
+      {
+        "name": "tactic_cardinality",
+        "dtype": "string",
+        "description": "none / single / multiple / unavailable"
+      },
+      {
+        "name": "no_steering",
+        "dtype": "boolean",
+        "description": "All eight categories negative, valid scoring only"
+      },
+      {
+        "name": "uncertain_no_steering",
+        "dtype": "boolean",
+        "description": "No Steering and probability within 0.05 of cutoff"
+      },
+      {
+        "name": "n_uncertain",
+        "dtype": "Int8",
+        "description": "Near-threshold category count for No Steering"
+      },
+      {
+        "name": "low_confidence",
+        "dtype": "boolean",
+        "description": "Alias for uncertain_no_steering"
+      },
+      {
+        "name": "abstain",
+        "dtype": "bool",
+        "description": "False; failures reported by inference_status"
+      },
+      {
+        "name": "confident_decision",
+        "dtype": "bool",
+        "description": "Valid scoring without No Steering advisory"
+      },
+      {
+        "name": "context_window",
+        "dtype": "string",
+        "description": "Frozen context window"
+      },
+      {
+        "name": "n_prior_available",
+        "dtype": "Int16",
+        "description": "Completed prior exchanges supplied"
+      },
+      {
+        "name": "n_prior_kept",
+        "dtype": "Int16",
+        "description": "Prior exchanges retained"
+      },
+      {
+        "name": "history_chars",
+        "dtype": "Int32",
+        "description": "Retained history characters"
+      },
+      {
+        "name": "capped_messages",
+        "dtype": "Int16",
+        "description": "History messages shortened"
+      },
+      {
+        "name": "context_truncated",
+        "dtype": "boolean",
+        "description": "History truncated by caps/window"
+      },
+      {
+        "name": "feature_columns_supplied",
+        "dtype": "int16",
+        "description": "Numeric feature columns supplied"
+      },
+      {
+        "name": "numeric_features_missing",
+        "dtype": "int16",
+        "description": "Missing numeric values"
+      },
+      {
+        "name": "model_id",
+        "dtype": "string",
+        "description": "Frozen model/configuration provenance"
+      },
+      {
+        "name": "bundle_version",
+        "dtype": "string",
+        "description": "Frozen model/configuration provenance"
+      },
+      {
+        "name": "schema_version",
+        "dtype": "string",
+        "description": "Frozen model/configuration provenance"
+      },
+      {
+        "name": "taxonomy_version",
+        "dtype": "string",
+        "description": "Frozen model/configuration provenance"
+      },
+      {
+        "name": "threshold_source",
+        "dtype": "string",
+        "description": "Frozen model/configuration provenance"
+      },
+      {
+        "name": "calibration_status",
+        "dtype": "string",
+        "description": "Frozen model/configuration provenance"
+      },
+      {
+        "name": "configuration_version",
+        "dtype": "string",
+        "description": "Frozen model/configuration provenance"
+      },
+      {
+        "name": "configuration_sha256",
+        "dtype": "string",
+        "description": "Frozen model/configuration provenance"
+      }
+    ],
+    "intervention_policy": "Classification alone does not authorize intervention."
+  },
+  "frozen_configuration_sha256": "2366af28cb24160a0fe4353c5e67f834a224683b64cad477a949d69b111a63f4",
+  "frozen_manifest_sha256": "3537820dbf2f5d79875e68037ce0b0102ac4f0b331d3d53692b3fd918fd1eeb0",
+  "files": {
+    "module": {
+      "path": "steering_inference.py",
+      "sha256": "e01ee2d6bda71d8074067ae27de70c7c6968e9cd433d565609f0aa3f027e3966",
+      "bytes": 17359
+    },
+    "preprocessor": {
+      "path": "preprocessor.joblib",
+      "sha256": "1aa6762c665e1d019eae074dbbecf244c3455f780266fabad80812580260e283",
+      "bytes": 2590172
+    },
+    "model": {
+      "path": "model_svm03.joblib",
+      "sha256": "6e6a0911293fb426a330e218cbcb98a5c479414262828d1f813928c02783719c",
+      "bytes": 12052000
+    },
+    "schema": {
+      "path": "inference_schema.json",
+      "sha256": "637ab3aad2a5abc68dd498e45356b942dae2ce57ff0739c8d4fe1f2cb7ff29d3",
+      "bytes": 14653
+    },
+    "frozen_configuration": {
+      "path": "frozen_inference_configuration.json",
+      "sha256": "2366af28cb24160a0fe4353c5e67f834a224683b64cad477a949d69b111a63f4",
+      "bytes": 5475
+    },
+    "frozen_manifest": {
+      "path": "frozen_configuration_manifest.json",
+      "sha256": "3537820dbf2f5d79875e68037ce0b0102ac4f0b331d3d53692b3fd918fd1eeb0",
+      "bytes": 2066
+    }
+  },
+  "lineage": {
+    "2.1.1_manifest_sha256": "ae711d76fbd95add6cda1241c9ffeb9b60149d22b1b26e22c438f570a696b6ae",
+    "2.1.1_thresholds_sha256": "4bc0db85086ed2599512bf680d2a8e7587e979e1bcc91308bb601c3a60453173",
+    "1.4.2_handoff_sha256": "fd6b264a955671671da57fb802faed308aaff1e599ac40493914abd687947314",
+    "2.3.3_configuration_sha256": "2366af28cb24160a0fe4353c5e67f834a224683b64cad477a949d69b111a63f4",
+    "2.3.3_manifest_sha256": "3537820dbf2f5d79875e68037ce0b0102ac4f0b331d3d53692b3fd918fd1eeb0"
+  },
+  "environment": {
+    "python": "3.11.11",
+    "scikit_learn": "1.9.1",
+    "pandas": "2.1.4",
+    "numpy": "1.26.4",
+    "joblib": "1.6.0"
+  }
+}

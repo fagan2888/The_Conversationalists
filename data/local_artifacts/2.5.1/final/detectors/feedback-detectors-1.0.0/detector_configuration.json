@@ -1,0 +1,84 @@
+{
+  "detector_version": "feedback-detectors-1.0.0",
+  "signals": [
+    "sat",
+    "dsat"
+  ],
+  "inputs": [
+    "user_prompt",
+    "previous_response"
+  ],
+  "thresholds": {
+    "sat": {
+      "threshold": 0.175,
+      "default_threshold": 0.5,
+      "config_id": "FBK-03",
+      "C": 1.0,
+      "class_weight": "none",
+      "rule": "per-label F1-optimal on the 2.1.1 probability grid; ties \u2192 higher threshold",
+      "dev_precision": 0.5857988165680473,
+      "dev_recall": 0.5210526315789473,
+      "dev_f1": 0.5515320334261838,
+      "dev_ap": 0.5692822684854875,
+      "lexicon_dev_ap": 0.016712326016848654
+    },
+    "dsat": {
+      "threshold": 0.2,
+      "default_threshold": 0.5,
+      "config_id": "FBK-03",
+      "C": 1.0,
+      "class_weight": "none",
+      "rule": "per-label F1-optimal on the 2.1.1 probability grid; ties \u2192 higher threshold",
+      "dev_precision": 0.5043213014743264,
+      "dev_recall": 0.5983112183353438,
+      "dev_f1": 0.5473103448275862,
+      "dev_ap": 0.5467232334423198,
+      "lexicon_dev_ap": 0.08241524479619737
+    }
+  },
+  "signal_method": {
+    "sat": null,
+    "dsat": "detector_optimized"
+  },
+  "signal_threshold": {
+    "sat": 0.175,
+    "dsat": 0.2
+  },
+  "uncertainty_half_width": 0.1,
+  "lexicon": {
+    "sat": [
+      "\\bthank(s| you)\\b.*\\b(work(s|ed)|great|perfect|helpful|exactly)\\b",
+      "\\bperfect\\b",
+      "\\b(that|this|it) (works|worked)\\b",
+      "\\bexactly what\\b",
+      "\\b(great|awesome|excellent) (job|work|answer)\\b",
+      "\\bvery helpful\\b",
+      "\\blove (it|this)\\b",
+      "\\bspot on\\b"
+    ],
+    "dsat": [
+      "\\b(that'?s|this is|it'?s) (wrong|incorrect|not (right|what))\\b",
+      "\\bnot what i (asked|wanted)\\b",
+      "\\b(doesn'?t|does not|didn'?t|did not) work\\b",
+      "\\byou (ignored|forgot|missed|didn'?t)\\b",
+      "\\bstill (wrong|not|broken)\\b",
+      "\\bagain\\?!?|\\bseriously\\b",
+      "\\buseless\\b",
+      "\\bi (already|just) (said|told)\\b"
+    ]
+  },
+  "readiness": {
+    "sat": "reject",
+    "dsat": "restrict"
+  },
+  "split": {
+    "method": "1.4.2 conversation-level classical partitions",
+    "source": "1.4.2/final/classical_modeling.parquet",
+    "sha256": "5c046aa5f167fdc089e2eefc9e4cae16d65c805047141b79013b8259e9416218",
+    "join_keys": [
+      "HF_conversation_id",
+      "episode_id",
+      "turn_id"
+    ]
+  }
+}

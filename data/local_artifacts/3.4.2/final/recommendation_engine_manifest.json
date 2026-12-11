@@ -1,0 +1,578 @@
+{
+  "publication_name": "Conversational Steering Companion — Recommendation Engine",
+  "source_notebook": "3.4.2",
+  "engine_version": "steering-recommendation-engine-2.1.0",
+  "operational_schema_version": "2.1",
+  "published_at_utc": "2026-12-08T00:17:42.180875+00:00",
+  "taxonomy": {
+    "operational_taxonomy_version": "1.2.0",
+    "recommendation_design_taxonomy_version": "1.3",
+    "tactics": [
+      "GOAL",
+      "CTX",
+      "REQ",
+      "CLA",
+      "REV",
+      "APX",
+      "VER",
+      "CTM"
+    ],
+    "tactic_keys": {
+      "GOAL": "goal_specification",
+      "CTX": "context_provision",
+      "REQ": "requirements_constraints",
+      "CLA": "clarification_elaboration",
+      "REV": "correction_revision",
+      "APX": "approach_exploration_brainstorming",
+      "VER": "verification_challenge",
+      "CTM": "collaborative_task_management"
+    },
+    "tactic_names": {
+      "GOAL": "Goal Specification",
+      "CTX": "Context Provision",
+      "REQ": "Requirements Specification",
+      "CLA": "Clarification",
+      "REV": "Revision",
+      "APX": "Approach Exploration",
+      "VER": "Verification",
+      "CTM": "Collaborative Task Management"
+    },
+    "tactic_bits": {
+      "GOAL": 1,
+      "CTX": 2,
+      "REQ": 4,
+      "CLA": 8,
+      "REV": 16,
+      "APX": 32,
+      "VER": 64,
+      "CTM": 128
+    },
+    "unavailable_bitmask": -1,
+    "no_steering_bitmask": 0
+  },
+  "operational_inventory": {
+    "recommendation_mechanisms": 4,
+    "favorable_rules": 90,
+    "supported_messages": 41,
+    "primary_selection_rules": 74,
+    "alternative_rules": 16,
+    "benchmark_tactics": 8,
+    "supporting_reinforcement_conditions": 4,
+    "supporting_sequence_conditions": 7
+  },
+  "selection_policy": {
+    "source_block": "REC-05.03",
+    "policy_status": "Empirically informed prototype selection policy",
+    "policy_version": "2.0",
+    "evidence_partitions": [
+      "train",
+      "dev"
+    ],
+    "evidence_measure": "Conservative replicated confidence bound",
+    "evidence_score_units": "Percentage points",
+    "evidence_score_definition": "Maximum of zero and the weaker favorable upper confidence bound across Train and Dev, expressed as a positive magnitude.",
+    "mechanism_priority": null,
+    "alphabetical_priority": false,
+    "corroboration_used_as_ranking_priority": false,
+    "primary_selection_requirements": [
+      "Favorable rule evidence",
+      "Associated recommendation message",
+      "Decision-time eligibility",
+      "No identified clear reversal"
+    ],
+    "core_automatically_preferred_over_specialized": false,
+    "test_corroboration_required": false,
+    "combined_primary_selection_requires": "Demonstrated added value over both constituent tactics",
+    "combined_primary_score": "Minimum replicated evidence score across all three comparisons",
+    "alternative_combined_score": "Replicated overall evidence against neither constituent tactic",
+    "other_combined_recommendations_retained_as_alternatives": true,
+    "message_consolidation": "Maximum conservative evidence score among activated primary-eligible supporting rules",
+    "primary_pool_size": 3,
+    "minimum_relative_score": null,
+    "sampling_method": "Probability proportional to evidence score",
+    "sampling_seed": 55,
+    "sampling_identity": "Canonical episode seed and current task position",
+    "tie_resolution": [
+      "Number of distinct supporting primary mechanisms",
+      "Decision-specific SHA-256 hash"
+    ],
+    "maximum_primary_candidates_per_decision": 1,
+    "identical_recommendation_messages_counted_once": true,
+    "alternative_recommendation_messages_retained": true,
+    "generic_fallbacks_automatically_selected": false,
+    "regression_estimates_used_as_ranking_scores": true,
+    "scores_estimate_causal_recommendation_effectiveness": false,
+    "sampling_probabilities_estimate_user_benefit": false,
+    "historical_replay_completed": true,
+    "recommendation_effectiveness_evaluated": false,
+    "semantic_applicability_evaluated": false,
+    "classifier_confidence_policy_finalized": false,
+    "intervention_timing_policy_finalized": false,
+    "recommendation_display_frequency_finalized": false,
+    "release_approved": false
+  },
+  "selection_configuration": {
+    "primary_shortlist_size": 3,
+    "primary_pool_size": 3,
+    "alternative_pool_size": 2,
+    "recency_strength": 1.0
+  },
+  "opening_policy": {
+    "library_key": "opening_recommendations",
+    "message_count": 10,
+    "weighting": "supported_reduction_pp * opening_prevalence",
+    "weight_partitions": [
+      "train",
+      "dev"
+    ],
+    "test_partition": "test",
+    "test_role": "Corroboration of frozen opening patterns",
+    "test_status_counts": {
+      "Corroborated": 8,
+      "Lower estimate; uncertain": 2
+    },
+    "test_used_for_reweighting": false
+  },
+  "source_provenance": {
+    "canonical_turn_sequences": {
+      "filename": "steering_turn_sequences.parquet",
+      "sha256": "f89bfd046bfb41603a09cb75bade4c8c4111942b26ccd7c0b0f7c8d8ead0d75e"
+    },
+    "sequence_schema": {
+      "filename": "sequence_schema.json",
+      "sha256": "f2dd9a18ac82ca3f57609f148be8fbbb34b45a5787ff76ea604f37e1e9803c12"
+    },
+    "recommendation_library": {
+      "filename": "companion_recommendation_library.json",
+      "sha256": "0a36bc4db426f49aec25148f484d0dd57474ba24011969329c05bf7915677c28"
+    },
+    "research_evidence": {
+      "filename": "companion_research_evidence.json",
+      "sha256": "b7255c12251a3a38710cdf4775b09a0e5f6023b2c77e6ec1a329e63b1ccc8965"
+    },
+    "development_handoff": {
+      "filename": "companion_development_handoff.json",
+      "sha256": "c7037920855507bca897eb889361c2de73d73b5cb49b810675b1877669e3b32e"
+    },
+    "qa_reference": {
+      "filename": "recommendation_engine_qa_reference.parquet",
+      "sha256": "0b00cfc795650049051f6439f8b3ee77f0dadb9b6430e70cb42ff141c9a4084c"
+    },
+    "qa_manifest": {
+      "filename": "recommendation_engine_qa_manifest.json",
+      "sha256": "c5bd88a4422462bd32265221f2488d5a4ce90cc72f31fa0aaf35a029f9000221"
+    },
+    "opening_support_and_precision_criteria": {
+      "filename": "turn_benchmark_specification.json",
+      "sha256": "90f799b202a6595b04978be1c00f2b601116b0516e31135723d092af03f322fe"
+    },
+    "opening_outcomes_train": {
+      "filename": "steering_outcomes_train.parquet",
+      "sha256": "092bc8e2a5475a7586fff97d80207bf3e0437d0aa0ce8065529aa5880bf92cac"
+    },
+    "opening_outcomes_dev": {
+      "filename": "steering_outcomes_dev.parquet",
+      "sha256": "8acec7a0540caf374c12f9469c31bdeb67eaf79c51f0fc7933fdceba196713f3"
+    },
+    "opening_outcomes_test": {
+      "filename": "steering_outcomes_test.parquet",
+      "sha256": "cb1e465476ba39fede9d2c63819da3a27618203c8b7737d8253409ef9dc7e515"
+    }
+  },
+  "implementation_sources": {
+    "Conversational state": {
+      "notebook_section": "ENG-01.01",
+      "definitions": [
+        "ConversationalState",
+        "decode_tactic_bitmask"
+      ]
+    },
+    "Transition and motif recognition": {
+      "notebook_section": "ENG-01.02",
+      "definitions": [
+        "compile_sequence_definition",
+        "recognize_sequences"
+      ]
+    },
+    "Benchmark deviation": {
+      "notebook_section": "ENG-02.01",
+      "definitions": [
+        "evaluate_benchmark_rules"
+      ]
+    },
+    "Reinforcement": {
+      "notebook_section": "ENG-02.02",
+      "definitions": [
+        "evaluate_reinforcement_rules"
+      ]
+    },
+    "Sequential opportunity": {
+      "notebook_section": "ENG-02.03",
+      "definitions": [
+        "evaluate_sequential_rules"
+      ]
+    },
+    "Diagnostic patterns": {
+      "notebook_section": "ENG-02.04",
+      "definitions": [
+        "evaluate_diagnostic_rules"
+      ]
+    },
+    "Integrated eligibility": {
+      "notebook_section": "ENG-02.05",
+      "definitions": [
+        "evaluate_recommendation_eligibility",
+        "summarize_eligible_rules"
+      ]
+    },
+    "Candidate consolidation and primary selection": {
+      "notebook_section": "ENG-03.01",
+      "definitions": [
+        "derive_selection_episode_seed",
+        "selection_hash",
+        "consolidate_recommendation_candidates",
+        "select_primary_recommendation"
+      ]
+    },
+    "Supplementary selection": {
+      "notebook_section": "ENG-03.02",
+      "definitions": [
+        "select_recommendation_pair"
+      ]
+    },
+    "Selection and exposure history": {
+      "notebook_section": "ENG-03.03",
+      "definitions": [
+        "RecommendationSelectionState"
+      ]
+    },
+    "History-based engine": {
+      "notebook_section": "ENG-04.01",
+      "definitions": [
+        "RecommendationEngine"
+      ]
+    },
+    "Integrated runtime engine": {
+      "notebook_section": "ENG-05.05",
+      "definitions": [
+        "OpeningRecommendationEngine"
+      ]
+    },
+    "Historical explorer replay": {
+      "notebook_section": "ENG-05.05",
+      "definitions": [
+        "OpeningHistoricalSimulator"
+      ]
+    }
+  },
+  "interface_contract": {
+    "initialization": {
+      "interface": "OpeningRecommendationEngine(library, config, seed=...)",
+      "library": "operational_recommendation_library.json",
+      "config": "recommendation_engine_config.json"
+    },
+    "get_opening_guidance": {
+      "inputs": [],
+      "position": 0,
+      "guidance_for_position": 1,
+      "behavior": "Return the same seeded opening on repeated requests."
+    },
+    "record_opening_display": {
+      "inputs": [],
+      "behavior": "Record the selected opening once when displayed."
+    },
+    "process_turn": {
+      "inputs": [
+        "tactic_bitmask",
+        "position",
+        "prediction_available",
+        "uncertain_no_steering"
+      ],
+      "behavior": "Process consecutive one-based user turns. A successful decision at position n supplies guidance for position n+1."
+    },
+    "record_display": {
+      "inputs": [
+        "position",
+        "recommendation_ids"
+      ],
+      "behavior": "Record only the post-turn messages actually displayed."
+    },
+    "reset_task": {
+      "inputs": [
+        "seed"
+      ],
+      "behavior": "Clear the opening, steering state, selection history, exposure history and pending classification."
+    }
+  },
+  "development_environment": {
+    "python_version": "3.11.11",
+    "numpy_version": "1.26.4",
+    "pandas_version": "2.1.4",
+    "pyarrow_version": "16.1.0"
+  },
+  "validation": {
+    "partitions": [
+      "train",
+      "dev"
+    ],
+    "test_used_for_integration_qa": false,
+    "test_used_for_opening_corroboration": true,
+    "episodes": 100,
+    "opening_decisions": 100,
+    "submitted_turn_decisions": 805,
+    "checks_performed": 8652,
+    "failures": 0,
+    "integrated_engine_passed": true,
+    "qa_episode_keys": [
+      "HF_conversation_id",
+      "episode_id",
+      "cohort",
+      "phase3_split"
+    ],
+    "qa_seed_representation": "decimal_string",
+    "qa_position_field": "position",
+    "opening_position": 0,
+    "first_submitted_position": 1,
+    "opening_qa_rows": 100,
+    "qa_reference_rows": 805,
+    "opening_qa_fields": [
+      {
+        "name": "HF_conversation_id",
+        "type": "string"
+      },
+      {
+        "name": "episode_id",
+        "type": "string"
+      },
+      {
+        "name": "cohort",
+        "type": "string"
+      },
+      {
+        "name": "phase3_split",
+        "type": "string"
+      },
+      {
+        "name": "episode_seed",
+        "type": "string"
+      },
+      {
+        "name": "position",
+        "type": "int64"
+      },
+      {
+        "name": "guidance_for_position",
+        "type": "int64"
+      },
+      {
+        "name": "expected_opening_id",
+        "type": "string"
+      },
+      {
+        "name": "expected_target_mask",
+        "type": "int64"
+      },
+      {
+        "name": "expected_selection_probability",
+        "type": "double"
+      },
+      {
+        "name": "expected_displayed_id",
+        "type": "string"
+      }
+    ],
+    "qa_reference_fields": [
+      {
+        "name": "HF_conversation_id",
+        "type": "string"
+      },
+      {
+        "name": "episode_id",
+        "type": "string"
+      },
+      {
+        "name": "cohort",
+        "type": "string"
+      },
+      {
+        "name": "phase3_split",
+        "type": "string"
+      },
+      {
+        "name": "position",
+        "type": "int64"
+      },
+      {
+        "name": "episode_seed",
+        "type": "string"
+      },
+      {
+        "name": "tactic_bitmask",
+        "type": "int64"
+      },
+      {
+        "name": "prediction_available",
+        "type": "bool"
+      },
+      {
+        "name": "low_confidence",
+        "type": "bool"
+      },
+      {
+        "name": "uncertain_no_steering",
+        "type": "bool"
+      },
+      {
+        "name": "expected_status",
+        "type": "string"
+      },
+      {
+        "name": "expected_guidance_for_position",
+        "type": "int64"
+      },
+      {
+        "name": "expected_eligible_rule_ids",
+        "type": "list<element: string>"
+      },
+      {
+        "name": "expected_eligible_recommendation_ids",
+        "type": "list<element: string>"
+      },
+      {
+        "name": "expected_primary_eligible_rule_ids",
+        "type": "list<element: string>"
+      },
+      {
+        "name": "expected_primary_eligible_recommendation_ids",
+        "type": "list<element: string>"
+      },
+      {
+        "name": "expected_extrapolated_benchmark_rule_ids",
+        "type": "list<element: string>"
+      },
+      {
+        "name": "expected_primary_candidate_available",
+        "type": "bool"
+      },
+      {
+        "name": "expected_selected_rule_id",
+        "type": "string"
+      },
+      {
+        "name": "expected_selected_recommendation_id",
+        "type": "string"
+      },
+      {
+        "name": "expected_selected_evidence_score",
+        "type": "double"
+      },
+      {
+        "name": "expected_best_eligible_score",
+        "type": "double"
+      },
+      {
+        "name": "expected_selected_primary_probability",
+        "type": "double"
+      },
+      {
+        "name": "expected_primary_shortlist_size",
+        "type": "int64"
+      },
+      {
+        "name": "expected_primary_shortlist_ids",
+        "type": "list<element: string>"
+      },
+      {
+        "name": "expected_primary_shortlist_scores",
+        "type": "list<element: double>"
+      },
+      {
+        "name": "expected_primary_shortlist_probabilities",
+        "type": "list<element: double>"
+      },
+      {
+        "name": "expected_supplementary_rule_id",
+        "type": "string"
+      },
+      {
+        "name": "expected_supplementary_recommendation_id",
+        "type": "string"
+      },
+      {
+        "name": "expected_supplementary_pool_group",
+        "type": "string"
+      },
+      {
+        "name": "expected_supplementary_probability",
+        "type": "double"
+      },
+      {
+        "name": "expected_supplementary_pool_rule_ids",
+        "type": "list<element: string>"
+      },
+      {
+        "name": "expected_supplementary_pool_message_ids",
+        "type": "list<element: string>"
+      },
+      {
+        "name": "expected_supplementary_pool_groups",
+        "type": "list<element: string>"
+      },
+      {
+        "name": "expected_supplementary_last_displayed_positions",
+        "type": "list<element: int64>"
+      },
+      {
+        "name": "expected_supplementary_sampling_weights",
+        "type": "list<element: double>"
+      },
+      {
+        "name": "expected_supplementary_sampling_probabilities",
+        "type": "list<element: double>"
+      },
+      {
+        "name": "expected_selected_recommendation_ids",
+        "type": "list<element: string>"
+      },
+      {
+        "name": "expected_displayed_recommendation_ids",
+        "type": "list<element: string>"
+      }
+    ],
+    "numerical_absolute_tolerance": 1e-12,
+    "numerical_relative_tolerance": 0.0,
+    "application_module_validation": "Pending Stage 4 implementation"
+  },
+  "artifacts": {
+    "operational_library": {
+      "filename": "operational_recommendation_library.json",
+      "role": "runtime",
+      "size_bytes": 352490,
+      "sha256": "14c00a61b6824de422dbbd70e1d833534a059ddb2bc41be9c504679c0639b4e7"
+    },
+    "engine_configuration": {
+      "filename": "recommendation_engine_config.json",
+      "role": "runtime",
+      "size_bytes": 116,
+      "sha256": "bdc5bca1b1ed2bc478d4393a8be9ab6dde037f8518a59a7e94285b7c77f99f27"
+    },
+    "opening_qa_reference": {
+      "filename": "recommendation_engine_opening_qa_reference.parquet",
+      "role": "development_validation",
+      "size_bytes": 7041,
+      "sha256": "d000d29f51771d46568d98dccb908866957afa1a2e357d84abc68f833ffb9a83"
+    },
+    "qa_reference": {
+      "filename": "recommendation_engine_qa_reference.parquet",
+      "role": "development_validation",
+      "size_bytes": 80016,
+      "sha256": "59f44c59ecca7ce0a94f0d8f0f9f1d1639271f3eadb86853cb90cfad6c6091ad"
+    },
+    "development_handoff": {
+      "filename": "recommendation_engine_development_handoff.md",
+      "role": "development_documentation",
+      "size_bytes": 4713,
+      "sha256": "6b240bcdc3e228901559ef78782cc3fa64c0449cc9dad16d283b7c38099f79ba"
+    }
+  }
+}
