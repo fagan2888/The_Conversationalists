@@ -41,7 +41,7 @@ from collections.abc import Mapping
 # 1. AUGMENTATION CONFIGURATION
 # ============================================================
 
-AUGMENTATION_VERSION = "1.5.0"
+AUGMENTATION_VERSION = "1.5.1"
 ADVISORY_MODE = "advisory"
 AUGMENTED_MODE = "augmented"
 
@@ -228,19 +228,30 @@ COMBINATION_INSTRUCTIONS = {
 COMMON_INSTRUCTION = (
     "For every augmented response, the first line MUST declare "
     "one steering decision in plain text, without Markdown. "
-    "Use 'Steering suggestion: ' followed by one concise, "
-    "specific action the user could take when any supplied "
-    "guidance remains useful. Otherwise use 'Steering suppressed: ' "
-    "followed by exactly one reason code: already_satisfied, "
-    "irrelevant, user_declined, or unsafe_or_urgent. "
+    "Use 'Steering suggestion: ' followed by one concise, specific "
+    "action the user could take when any supplied guidance remains useful. "
+    "Otherwise use 'Steering suppressed: ' followed by exactly one "
+    "reason code: already_satisfied, irrelevant, user_declined, "
+    "or unsafe_or_urgent. "
     "Use user_declined if the user explicitly declines guidance. "
     "Do not suppress merely because you can answer directly. "
     "Do not repeat satisfied or irrelevant guidance. "
-    "Encourage user steering rather than performing it yourself. "
+    "Every steering suggestion must concern what the user could "
+    "communicate in their NEXT PROMPT to the assistant. "
+    "Begin the invitation immediately after 'Steering suggestion: ' "
+    "with 'In your next prompt, ' and suggest specific information "
+    "to share, a question to ask, a requirement to specify, "
+    "a correction to make, or a direction to give. "
+    "Never recommend external activities, research, experiments, "
+    "implementation steps or other real-world task actions as "
+    "steering suggestions. Those belong only in the normal answer. "
+    "For example, suggest 'Tell me which musical motifs you like', "
+    "not 'Listen to music and identify motifs'. "
+    "If no useful next-prompt action remains, suppress the invitation. "
     "After the decision line, add a blank line and answer the "
     "request normally. Respect requested answer length and "
-    "prioritize urgent safety information. Do not explain this "
-    "response contract to the user."
+    "prioritize urgent safety information. "
+    "Do not explain this response contract to the user."
 )
 
 # ============================================================

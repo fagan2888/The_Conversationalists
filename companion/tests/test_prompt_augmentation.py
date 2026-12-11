@@ -103,6 +103,25 @@ def prepare(
 # ============================================================
 
 class TestInstructionLibrary(unittest.TestCase):
+    def test_common_response_contract_is_preserved(self):
+        from companion.src.prompt_augmentation import COMMON_INSTRUCTION
+
+        required_phrases = (
+            "first line MUST declare",
+            "Steering suggestion:",
+            "Steering suppressed:",
+            "already_satisfied",
+            "irrelevant",
+            "user_declined",
+            "unsafe_or_urgent",
+            "In your next prompt,",
+            "Never recommend external activities",
+            "After the decision line, add a blank line",
+        )
+
+        for phrase in required_phrases:
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, COMMON_INSTRUCTION)
 
     def test_complete_tactic_coverage(self):
         """All eight tactics have conditional instructions."""
