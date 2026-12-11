@@ -577,25 +577,17 @@ def build_research_export(
 # 7. JSON SERIALIZATION
 # ============================================================
 
-def export_research_json(
-    state: dict,
-    events: list,
-) -> str:
+def export_research_json(state: dict, events: list) -> str:
     """
-    Serialize the consolidated research snapshot.
+    Serialize the metadata-only research export as compact JSON.
 
-    Strict JSON serialization prevents nonstandard NaN and
-    Infinity values from entering downstream research tools.
+    Preserve all analytical records, recommendation diagnostics,
+    provenance and numerical precision. Remove only unnecessary
+    serialization whitespace.
     """
-
-    snapshot = build_research_export(
-        state,
-        events,
-    )
-
     return json.dumps(
-        snapshot,
-        indent=2,
+        build_research_export(state, events),
         ensure_ascii=False,
+        separators=(",", ":"),
         allow_nan=False,
     )
