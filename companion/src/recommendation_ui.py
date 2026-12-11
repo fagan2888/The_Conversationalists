@@ -19,47 +19,181 @@ selection takes place inside the rendering functions.
 import streamlit as st
 
 from .recommendation_service import record_display
-
+from .benchmark_service import TACTIC_CODES
+from .conversation_state import current_task_turns
+from .ui_theme import render_tactic_labels
 
 # ============================================================
 # 1. USER-FACING GUIDANCE
 # ============================================================
 
-def render_recommendations(record):
+# Translate recommendation tactic codes into the canonical
+# taxonomy identifiers expected by the existing label renderer.
+
+TACTIC_IDS_BY_CODE = {
+    code: label
+    for label, code in TACTIC_CODES.items()
+}
+
+
+# ------------------------------------------------------------
+# 1.1 Shared recommendation presentation helpers
+# ------------------------------------------------------------
+
+def recommendation_tactic_labels(message):
     """
-    Render compact, evidence-informed steering guidance.
+    Resolve recommendation tactics into canonical taxonomy IDs.
 
-    HIGH-LEVEL OVERVIEW
-    -------------------
-    Prioritize actionable recommendations within the
-    height-constrained Companion workspace.
-
-    Primary and supplementary messages remain visible
-    without additional user interaction.
-
-    Methodological explanations are progressively disclosed
-    through a popover rather than permanent scaffolding.
-
-    INVARIANTS
-    ----------
-    - Preserve the exact published recommendation wording.
-    - Render only the recommendations selected by the engine.
-    - Record presentation separately from selection.
-    - Never claim that historical associations establish
-      causal intervention effectiveness.
+    Opening recommendations store a combined pattern string.
+    Adaptive recommendations store explicit target tactic codes.
+    Both representations use the same branded label renderer.
     """
+    if message.get("role") == "opening":
+        codes = [
+            code.strip()
+            for code in message.get("pattern", "").split("+")
+        ]
+    else:
+        codes = message.get("target_tactics", [])
 
-    # ========================================================
-    # 1. RECOMMENDATION AVAILABILITY
-    # ========================================================
+    return list(dict.fromkeys(
+        TACTIC_IDS_BY_CODE[code]
+        for code in codes
+        if code in TACTIC_IDS_BY_CODE
+    ))
 
-    if record is None:
 
-        st.markdown("**Suggested Next Step**")
+def recommendation_provenance(message):
+    """
+    Return the user-facing provenance label, when applicable.
 
-        st.caption("Awaiting current response.")
+    Historical evidence and generated recommendations must
+    remain distinguishable.
+    """
+    source = message.get("source")
 
+    if source == "historical":
+        return "Personalized"
+
+    if source == "generated":
+        return "LLM-generated"
+
+    return None
+
+
+def is_historical_fallback(record, intelligence, turn):
+    """
+    Identify an actual contextual-to-historical fallback.
+
+    An intentional Historical selection is not a fallback.
+    Opening guidance and valid contextual suppression are
+    also excluded.
+
+    This helper inspects captured records without initiating
+    inference or modifying recommendation state.
+    """
+    if intelligence != "contextual":
+        return False
+
+    if record is None or turn is None:
+        return False
+
+    if record.get("position", 0) == 0:
+        return False
+
+    if record.get("guidance_source", "historical") != "historical":
+        return False
+
+    if record.get("task_id") != turn.get("task_id"):
+        return False
+
+    if record.get("position") != turn.get("task_position"):
+        return False
+
+    analysis = turn.get("contextual_analysis") or {}
+
+    return analysis.get("status") == "fallback"
+
+
+def render_guidance_source(record, state, intelligence):
+    """
+    Explain when contextual guidance has fallen back to the
+    frozen historical recommendation engine.
+    """
+    if state is None:
         return
+
+    task_turns = current_task_turns(state)
+    latest = task_turns[-1] if task_turns else None
+
+    if is_historical_fallback(record, intelligence, latest):
+        st.caption(
+            "Historical guidance — contextual recommendations "
+            "are temporarily unavailable."
+        )
+
+
+def render_recommendation_card(message):
+    """
+    Render the same recommendation identity, provenance,
+    taxonomy tags and wording across workspace layouts.
+    """
+    role_labels = {
+        "opening": "OPENING SUGGESTION",
+        "primary": "PRIMARY SUGGESTION",
+        "supplementary": "ADDITIONAL SUGGESTION",
+    }
+
+    role = message.get("role")
+    heading = role_labels.get(role, "SUGGESTION")
+
+    provenance = recommendation_provenance(message)
+
+    if provenance:
+        heading += f" · {provenance}"
+
+    with st.container(
+        border=True,
+        gap="xxsmall",
+    ):
+        st.caption(heading)
+
+        labels = recommendation_tactic_labels(message)
+
+        if labels:
+            render_tactic_labels(
+                labels,
+                TACTIC_CODES,
+            )
+
+        # Contextual wording is generated text. Present it as
+        # text rather than interpreting it as Markdown or HTML.
+        if provenance:
+            st.text(message["message"])
+        else:
+            st.markdown(message["message"])
+
+
+# ------------------------------------------------------------
+# 1.2 Desktop recommendation presentation
+# ------------------------------------------------------------
+
+def render_recommendations(
+    record,
+    *,
+    state=None,
+    intelligence="historical",
+):
+    """
+    Render captured recommendations in the Companion Overview.
+
+    Record exposure only after a recommendation is actually
+    rendered. Presentation must not perform model inference.
+    """
+    if record is None:
+        st.markdown("**Suggested Next Step**")
+        st.caption("Awaiting current response.")
+        return None
 
     position = record["position"]
 
@@ -71,202 +205,182 @@ def render_recommendations(record):
 
     st.markdown(f"**{heading}**")
 
+    render_guidance_source(
+        record,
+        state,
+        intelligence,
+    )
+
     status = record["status"]
 
-    if status != "ready":
+    if status == "suppressed":
+        st.caption("No additional steering suggestion is needed.")
+        return record
 
+    if status != "ready":
         st.caption(
             "Guidance unavailable. Continue chatting normally."
         )
 
         if status == "blocked_by_missing_history":
+            st.caption("Start a new task to restore guidance.")
 
-            st.caption(
-                "Start a new task to restore guidance."
-            )
+        return None
 
-        return
-
-    messages = record["messages"]
+    messages = record.get("messages", [])
 
     if not messages:
-
-        st.caption(
-            "No specific suggestion for this turn."
-        )
-
-        return
-
-    # ========================================================
-    # 2. COMPACT RECOMMENDATION CARDS
-    # ========================================================
+        st.caption("No additional steering suggestion is needed.")
+        return record
 
     for message in messages:
-
-        role = message["role"]
-
-        with st.container(
-            border=True,
-            gap="xxsmall",
-        ):
-
-            if role == "primary":
-
-                st.caption("PRIMARY SUGGESTION")
-
-            elif role == "supplementary":
-
-                st.caption("ADDITIONAL SUGGESTION")
-
-            # Do not add another heading for opening
-            # guidance. The section title already identifies
-            # its purpose.
-
-            # Render the original published recommendation
-            # without paraphrasing or modifying its content.
-
-            st.markdown(message["message"])
-
-        # Preserve the original exposure-recording contract.
-        # Both recommendations are actually rendered rather
-        # than hidden inside collapsed expanders.
+        render_recommendation_card(message)
 
         record_display(
             record,
             [message["recommendation_id"]],
         )
 
-    # ========================================================
-    # 3. OPTIONAL EXPLANATION
-    # ========================================================
-
-    # Keep methodological context accessible without
-    # consuming permanent vertical space.
-
+    # Keep methodological explanations accessible without
+    # permanently occupying the compact Companion workspace.
     with st.popover(
         "Why these suggestions?",
         icon=":material/info:",
     ):
-
         if position == 0:
-
             st.markdown(
-                "Opening guidance is selected using "
-                "historical opening-prompt patterns and "
-                "their associations with Aggravation."
+                "Opening guidance is selected using historical "
+                "opening-prompt patterns and their associations "
+                "with Aggravation."
             )
 
-        else:
-
+        elif record.get("guidance_source") == "contextual":
             st.markdown(
-                "These suggestions are selected using "
-                "your observed steering patterns and "
-                "historical associations with subsequent "
-                "Aggravation."
+                "Suggestions are selected or generated using "
+                "recent conversational context and available "
+                "historical recommendation candidates."
             )
 
             for message in messages:
+                role = message.get("role", "suggestion").title()
+                provenance = recommendation_provenance(message)
 
-                tactics = message.get(
-                    "target_tactics",
-                    [],
-                )
+                heading = role
 
-                if tactics:
+                if provenance:
+                    heading += f" · {provenance}"
 
-                    role_label = (
-                        "Primary"
-                        if message["role"] == "primary"
-                        else "Additional"
+                st.caption(heading)
+
+                reason = message.get("reason")
+
+                if reason:
+                    st.text(reason)
+
+                evidence = message.get("historical_evidence")
+
+                if evidence:
+                    st.caption(
+                        f"Historical candidate: "
+                        f"{evidence.get('id', 'Unavailable')}"
                     )
 
+                    mechanism = evidence.get("mechanism")
+
+                    if mechanism:
+                        st.caption(f"Mechanism: {mechanism}")
+
+                    score = evidence.get("score")
+
+                    if score is not None:
+                        st.caption(
+                            f"Evidence score: {score:.3f} "
+                            f"({evidence.get('score_type', 'unknown')})"
+                        )
+
+                    qualification = evidence.get("evidence")
+
+                    if qualification:
+                        st.caption(qualification)
+
+                elif message.get("source") == "generated":
                     st.caption(
-                        f"{role_label} suggestion targets: "
-                        f"{', '.join(tactics)}"
+                        "Generated recommendation; no direct "
+                        "historical evidence is attributed."
+                    )
+
+        else:
+            st.markdown(
+                "These suggestions use your observed steering "
+                "patterns and historical associations with "
+                "subsequent Aggravation."
+            )
+
+            for message in messages:
+                targets = message.get("target_tactics", [])
+
+                if targets:
+                    role = message.get("role", "suggestion").title()
+
+                    st.caption(
+                        f"{role} targets: {', '.join(targets)}"
                     )
 
         st.caption(
             "Optional guidance, not a guaranteed improvement. "
-            "Historical associations do not establish "
-            "causal recommendation effectiveness."
+            "Historical associations do not establish causal "
+            "recommendation effectiveness."
         )
 
-# ============================================================
-# MOBILE CONVERSATION GUIDANCE
-# ============================================================
+    return record
 
-def render_mobile_guidance(record):
+
+# ------------------------------------------------------------
+# 1.3 Mobile recommendation presentation
+# ------------------------------------------------------------
+
+def render_mobile_guidance(
+    record,
+    *,
+    state=None,
+    intelligence="historical",
+):
     """
-    Present all selected next-prompt guidance above the mobile
+    Present captured next-prompt guidance above the mobile
     conversation composer.
 
-    Opening guidance is displayed as a single suggestion.
-    Adaptive guidance includes both primary and supplementary
-    recommendations when available.
-
-    Return the presented recommendation record so the application
-    can capture current presentation independently of cumulative
-    exposure history.
+    Use the same recommendation cards and taxonomy labels as
+    the desktop workspace. Record only actual presentation.
     """
     if record is None:
         return None
 
-    if record.get("status") != "ready":
+    render_guidance_source(
+        record,
+        state,
+        intelligence,
+    )
+
+    if record["status"] == "suppressed":
+        st.caption("No additional steering suggestion is needed.")
+        return record
+
+    if record["status"] != "ready":
         return None
 
     messages = record.get("messages", [])
 
     if not messages:
-        return None
+        st.caption("No additional steering suggestion is needed.")
+        return record
 
-    # Use one compact container rather than multiple large
-    # cards to preserve mobile workspace height.
-    with st.container(
-        border=True,
-        gap="xxsmall",
-    ):
-        for index, message in enumerate(messages):
-            if index:
-                st.divider()
+    for message in messages:
+        render_recommendation_card(message)
 
-            role = message["role"]
-
-            if role == "opening":
-                targets = [
-                    code.strip()
-                    for code in message.get("pattern", "").split("+")
-                    if code.strip()
-                ]
-
-                heading = "Opening suggestion"
-
-            else:
-                targets = message.get("target_tactics", [])
-
-                heading = (
-                    "Primary suggestion"
-                    if role == "primary"
-                    else "Additional suggestion"
-                )
-
-            if targets:
-                st.caption(
-                    f"{heading} · {' + '.join(targets)}"
-                )
-            else:
-                st.caption(heading)
-
-            # Preserve the original published recommendation.
-            st.markdown(message["message"])
-
-    # Record actual presentation after rendering all messages.
-    record_display(
-        record,
-        [
-            message["recommendation_id"]
-            for message in messages
-        ],
-    )
+        record_display(
+            record,
+            [message["recommendation_id"]],
+        )
 
     return record
 

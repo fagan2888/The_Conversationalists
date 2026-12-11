@@ -41,7 +41,7 @@ from collections.abc import Mapping
 # 1. AUGMENTATION CONFIGURATION
 # ============================================================
 
-AUGMENTATION_VERSION = "1.3.0"
+AUGMENTATION_VERSION = "1.5.0"
 ADVISORY_MODE = "advisory"
 AUGMENTED_MODE = "augmented"
 
@@ -226,18 +226,21 @@ COMBINATION_INSTRUCTIONS = {
 }
 
 COMMON_INSTRUCTION = (
-    "When any steering guidance below is applicable, begin your "
-    "response with a short paragraph labeled 'Steering suggestion:'. "
-    "Give the user a specific, actionable invitation to perform "
-    "the targeted steering behaviors. Address the user directly. "
-    "Do not merely acknowledge their situation or describe what "
-    "you intend to do. Combine compatible suggestions into one "
-    "or two sentences. If some behaviors are already satisfied, "
-    "encourage the remaining applicable behaviors. Then answer "
-    "the user's request directly and concisely without waiting "
-    "for further input. Omit the suggestion only when all guidance "
-    "is irrelevant, redundant or inappropriate. Prioritize urgent "
-    "safety information when necessary."
+    "For every augmented response, the first line MUST declare "
+    "one steering decision in plain text, without Markdown. "
+    "Use 'Steering suggestion: ' followed by one concise, "
+    "specific action the user could take when any supplied "
+    "guidance remains useful. Otherwise use 'Steering suppressed: ' "
+    "followed by exactly one reason code: already_satisfied, "
+    "irrelevant, user_declined, or unsafe_or_urgent. "
+    "Use user_declined if the user explicitly declines guidance. "
+    "Do not suppress merely because you can answer directly. "
+    "Do not repeat satisfied or irrelevant guidance. "
+    "Encourage user steering rather than performing it yourself. "
+    "After the decision line, add a blank line and answer the "
+    "request normally. Respect requested answer length and "
+    "prioritize urgent safety information. Do not explain this "
+    "response contract to the user."
 )
 
 # ============================================================
@@ -376,7 +379,7 @@ def render_instruction_groups(
         return ""
 
     lines = [
-        "Optional conversational steering guidance:",
+        "Required conversational steering response contract:",
         COMMON_INSTRUCTION,
     ]
 

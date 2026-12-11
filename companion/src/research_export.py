@@ -65,14 +65,14 @@ from .event_log import (
     export_augmentation_metadata,
     export_latest_augmentation_attempt,
 )
+from .contextual_service import export_contextual_metadata
 
 
 # ============================================================
 # 1. EXPORT SCHEMA
 # ============================================================
 
-RESEARCH_EXPORT_VERSION = "1.1.0"
-
+RESEARCH_EXPORT_VERSION = "1.3.0"
 
 # Preserve stable turn identity and lifecycle measurements
 # without copying conversational text.
@@ -170,10 +170,13 @@ CONTEXT_FIELDS = (
     "total_messages",
     "transmitted_messages",
     "omitted_messages",
+    "truncated_messages",
     "total_history_messages",
     "transmitted_history_messages",
     "omitted_history_messages",
+    "truncated_history_messages",
     "context_reduced",
+    "context_budget_exceeded",
     "transmitted_content_bytes",
 )
 
@@ -411,6 +414,7 @@ def _export_turn(turn):
         "last_augmentation_attempt": (
             export_latest_augmentation_attempt(turn)
         ),
+        "contextual_analysis": export_contextual_metadata(turn),
     }
 
 
@@ -590,6 +594,74 @@ def export_research_json(state: dict, events: list) -> str:
     """
     return json.dumps(
         build_research_export(state, events),
+        ensure_ascii=False,
+        separators=(",", ":"),
+        allow_nan=False,
+    )
+
+# ============================================================
+# FULL CONVERSATION DIAGNOSTIC EXPORT
+# ============================================================
+
+DIAGNOSTIC_EXPORT_VERSION = "1.1.0"
+
+def build_diagnostic_export(state, events):
+    """
+    Construct a full diagnostic snapshot of the current conversation.
+
+    Unlike the metadata-only research export, this intentionally
+    includes retained conversational text and complete captured
+    analytical records.
+
+    Responsibilities
+    ----------------
+    - Preserve original user prompts and assistant responses.
+    - Preserve prediction-time analytical context.
+    - Preserve exact augmentation instructions.
+    - Preserve future contextual recommendation inputs and outputs.
+    - Retain the existing operational and analytical summaries.
+
+    Privacy
+    -------
+    This export is explicitly sensitive and must be requested
+    by the user. It is not anonymized.
+
+    Export conversation records rather than the complete
+    Streamlit session state, environment or provider client.
+    API credentials and unrelated session resources are not
+    included by the application.
+
+    No inference or recommendation recomputation is performed.
+    """
+    payload = build_research_export(state, events)
+
+    payload["privacy_mode"] = "full_conversation"
+    payload["diagnostic_export_version"] = (
+        DIAGNOSTIC_EXPORT_VERSION
+    )
+
+    # Replace restricted turn projections with the complete
+    # retained records, including any future contextual analysis.
+    payload["turns"] = _json_value(state["turns"])
+
+    # Preserve complete captured opening recommendation records.
+    payload["opening_recommendations"] = _json_value(
+        list(state.get("recommendation_openings", {}).values())
+    )
+
+    return payload
+
+
+def export_diagnostic_json(state, events):
+    """
+    Serialize a full diagnostic snapshot as strict compact JSON.
+
+    Reuse the existing numerical normalization utilities so
+    NumPy values and missing analytical measurements remain
+    compatible with JSON serialization.
+    """
+    return json.dumps(
+        build_diagnostic_export(state, events),
         ensure_ascii=False,
         separators=(",", ":"),
         allow_nan=False,

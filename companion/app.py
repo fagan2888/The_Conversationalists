@@ -57,6 +57,11 @@ from src.config import (
 from src.chat_provider import (
     ChatProvider,
     ResponseMetadata,
+    CONTEXT_POLICY,
+)
+from src.augmentation_response import (
+    STEERING_RESPONSE_CONTRACT_VERSION,
+    stream_steering_response,
 )
 
 from src.conversation_state import (
@@ -81,11 +86,17 @@ from src.recommendation_ui import (
     render_mobile_guidance,
 )
 from src.augmentation_ui import (
+    render_recommendation_intelligence,
     render_steering_mode,
     capture_presentation,
     prepare_submission_augmentation,
     render_response_augmentation,
 )
+
+from src.contextual_service import (
+    synchronize_active_recommendations,
+)
+
 from src.conversation_state import utc_now
 
 from src.event_log import (
@@ -103,7 +114,10 @@ from src.aggravation import (
     aggravation_for_turn,
 )
 
-from src.research_export import export_research_json
+from src.research_export import (
+    export_research_json,
+    export_diagnostic_json,
+)
 from src.synthetic_workspace import (
     SUPPORTED_TURN_COUNTS,
     build_synthetic_workspace,
@@ -314,11 +328,19 @@ unresolved = (
 st.header(APP_NAME)
 
 task_turn_count = len(current_task_turns(state))
-turn_label = "turn" if task_turn_count == 1 else "turns"
+conversation_turn_count = len(state["turns"])
+
+task_turn_label = "turn" if task_turn_count == 1 else "turns"
+
+conversation_turn_label = (
+    "turn" if conversation_turn_count == 1 else "turns"
+)
 
 task_summary = (
     f"Task {state['task_number']} · "
-    f"{task_turn_count} {turn_label}"
+    f"{task_turn_count} task {task_turn_label} · "
+    f"{conversation_turn_count} conversation "
+    f"{conversation_turn_label}"
 )
 
 if is_synthetic:
@@ -354,16 +376,12 @@ else:
 # 3.1 Compact workspace toolbar
 # ------------------------------------------------------------
 
-# Keep conversation actions, steering mode and layout selection
-# in one horizontal toolbar on desktop. Native Streamlit
-# columns handle narrower browser widths.
-control_1, control_2, control_3, control_4 = st.columns(
-    [1.3, 1.3, 2.0, 1.5],
+control_1, control_2, control_3, control_4, control_5 = st.columns(
+    [1.25, 1.25, 1.65, 1.5, 1.2],
     gap="small",
     vertical_alignment="bottom",
 )
 
-# New conversation.
 with control_1:
     if st.button(
         "New Conversation",
@@ -384,7 +402,6 @@ with control_1:
 
         st.rerun()
 
-# New analytical task.
 with control_2:
     if st.button(
         "Start New Task",
@@ -395,19 +412,23 @@ with control_2:
         record_event(events, state, "task_started")
         st.rerun()
 
-# Steering intervention mode.
 with control_3:
+    recommendation_intelligence = (
+        render_recommendation_intelligence(
+            disabled=unresolved or is_synthetic,
+        )
+    )
+
+with control_4:
     steering_mode = render_steering_mode(
         disabled=unresolved or is_synthetic,
     )
 
-# Workspace layout.
-with control_4:
-    layout_mode = st.radio(
+with control_5:
+    layout_mode = st.selectbox(
         "Workspace layout",
         options=["Desktop", "Mobile"],
         index=0,
-        horizontal=True,
         key="workspace_layout",
         help=(
             "Desktop displays the conversation and Companion "
@@ -440,7 +461,7 @@ with st.sidebar:
 # Preserve the established workspace dimensions and behavior.
 # Layout preference is now selected in the header toolbar.
 
-CHAT_TRANSCRIPT_HEIGHT = 550
+CHAT_TRANSCRIPT_HEIGHT = 650
 PROMPT_COMPOSER_ALLOWANCE = 70
 
 COMPANION_HEIGHT = (
@@ -561,8 +582,15 @@ with chat_column:
 
                 previous_task_id = turn["task_id"]
 
-            # Always render the original user-submitted prompt.
+            # Distinguish analytical task position from continuous
+            # conversation position without changing the user text.
             with st.chat_message("user"):
+                st.caption(
+                    f"Task turn {turn['task_position']} · "
+                    f"Conversation turn "
+                    f"{turn['conversation_position']}"
+                )
+
                 st.markdown(turn["user_prompt"])
 
             if turn["status"] == "complete":
@@ -799,6 +827,13 @@ with chat_column:
 
             metadata = ResponseMetadata()
             provider = None
+            raw_augmented_chunks = []
+
+            if augmentation_instruction:
+                metadata.augmentation_contract_version = (
+                    STEERING_RESPONSE_CONTRACT_VERSION
+                )
+                metadata.augmentation_contract_status = "not_observed"
 
             try:
                 provider = ChatProvider()
@@ -809,15 +844,20 @@ with chat_column:
                     # bounded context transmitted to Groq.
                     full_history = build_llm_history(state)
 
-                    response = st.write_stream(
-                        provider.stream_response(
-                            full_history,
-                            metadata,
-                            augmentation_instruction=(
-                                augmentation_instruction
-                            ),
-                        )
+                    response_stream = provider.stream_response(
+                        full_history,
+                        metadata,
+                        augmentation_instruction=augmentation_instruction,
                     )
+
+                    if augmentation_instruction:
+                        response_stream = stream_steering_response(
+                            response_stream,
+                            metadata,
+                            raw_augmented_chunks,
+                        )
+
+                    response = st.write_stream(response_stream)
 
                 # --------------------------------------------
                 # Validate the generated response
@@ -877,22 +917,39 @@ with chat_column:
                 # The provider measures the request after adding
                 # augmentation and applying its context budget.
                 latest_turn["llm_context_metadata"] = {
-                    "policy": "provider_bounded_context_v2",
-                    "total_messages":
-                        metadata.total_history_messages,
-                    "transmitted_messages":
-                        metadata.transmitted_history_messages,
-                    "omitted_messages":
-                        metadata.omitted_history_messages,
-                    "context_reduced":
-                        metadata.context_reduced,
-                    "transmitted_content_bytes":
-                        metadata.transmitted_content_bytes,
+                    "policy": CONTEXT_POLICY,
+                    "total_messages": metadata.total_history_messages,
+                    "transmitted_messages": (
+                        metadata.transmitted_history_messages
+                    ),
+                    "omitted_messages": (
+                        metadata.omitted_history_messages
+                    ),
+                    "truncated_messages": (
+                        metadata.truncated_history_messages
+                    ),
+                    "context_reduced": metadata.context_reduced,
+                    "transmitted_content_bytes": (
+                        metadata.transmitted_content_bytes
+                    ),
+                    "context_budget_exceeded": (
+                        metadata.context_budget_exceeded
+                    ),
+                }
+
+                # Preserve the steering response contract outcome
+                # independently of request transmission.
+                contract_metadata = {
+                    "augmentation_contract_version":
+                        metadata.augmentation_contract_version,
+                    "augmentation_contract_status":
+                        metadata.augmentation_contract_status,
+                    "augmentation_suppression_reason":
+                        metadata.augmentation_suppression_reason,
                 }
 
                 # Preserve the latest attempt even when response
-                # generation fails. Full attempt-level event
-                # integration is handled separately.
+                # generation fails.
                 latest_turn["last_augmentation_attempt"] = {
                     "response_attempt_number":
                         latest_turn["response_attempt_number"],
@@ -902,7 +959,38 @@ with chat_column:
                         metadata.augmentation_acknowledged,
                     "augmentation_instruction_bytes":
                         metadata.augmentation_instruction_bytes,
+                    **contract_metadata,
                 }
+
+                # Preserve the exact request and raw augmented output
+                # separately from the visible conversation and scalar
+                # operational measurements.
+                latest_turn.setdefault(
+                    "chat_request_attempts",
+                    [],
+                ).append({
+                    "response_attempt_number": latest_turn.get(
+                        "response_attempt_number"
+                    ),
+                    "turn_status": latest_turn["status"],
+                    "request": (
+                        provider.request_snapshot
+                        if provider is not None
+                        else None
+                    ),
+                    "acknowledged": (
+                        provider.request_acknowledged
+                        if provider is not None
+                        else False
+                    ),
+                    "finish_reason": metadata.finish_reason,
+                    **contract_metadata,
+                    "raw_augmented_response": (
+                        "".join(raw_augmented_chunks)
+                        if augmentation_instruction
+                        else None
+                    ),
+                })
 
                 # Release the provider client regardless of
                 # successful completion or inference failure.
@@ -976,24 +1064,23 @@ with chat_column:
     # MOBILE NEXT-PROMPT GUIDANCE
     # --------------------------------------------------------
 
-    # Both primary and supplementary messages are now shown
-    # directly above the active mobile conversation composer.
-
     if is_mobile and show_chat and not unresolved:
         try:
             mobile_recommendation = (
-                synchronize_recommendations(state)
+                synchronize_active_recommendations(
+                    state,
+                    recommendation_intelligence,
+                )
             )
 
             presented_record = render_mobile_guidance(
-                mobile_recommendation
+                mobile_recommendation,
+                state=state,
+                intelligence=recommendation_intelligence,
             )
 
         except Exception:
-            # Recommendation failures remain independent
-            # of ordinary conversational functionality.
             traceback.print_exc()
-
             presented_record = None
 
     # --------------------------------------------------------
@@ -1012,11 +1099,6 @@ with chat_column:
             and not is_synthetic
             and show_chat
     ):
-        # Desktop augmentation is available only when the
-        # Companion Overview is the active analytical view.
-        #
-        # Mobile augmentation uses guidance rendered directly
-        # above the Conversation composer.
         navigation_key = (
             f"companion_view_{state['conversation_id']}"
         )
@@ -1026,9 +1108,6 @@ with chat_column:
                 or st.session_state.get(navigation_key) == "Overview"
         )
 
-        # Prepare augmentation BEFORE registering the prompt.
-        # Recommendation synchronization deliberately stops
-        # offering next-prompt guidance once a turn is unresolved.
         try:
             augmentation_snapshot = (
                 prepare_submission_augmentation(
@@ -1037,11 +1116,11 @@ with chat_column:
                     layout_mode=layout_mode,
                     presentation=previous_presentation,
                     allow_visible=allow_visible,
+                    intelligence=recommendation_intelligence,
                 )
             )
 
         except Exception:
-            # Augmentation must never prevent ordinary chat.
             traceback.print_exc()
 
             augmentation_snapshot = (
@@ -1051,21 +1130,19 @@ with chat_column:
                     layout_mode=layout_mode,
                     presentation=None,
                     allow_visible=False,
+                    intelligence=recommendation_intelligence,
                 )
             )
 
             augmentation_snapshot["mode"] = steering_mode
             augmentation_snapshot["status"] = "preparation_failed"
 
-        # Register the original user prompt without modification.
         submitted_turn = submit_prompt(state, prompt)
 
-        # Freeze augmentation for this specific user turn.
         submitted_turn["augmentation_analysis"] = (
             augmentation_snapshot
         )
 
-        # The preceding presentation has now been consumed.
         st.session_state.pop(
             "next_prompt_presentation",
             None,
@@ -1084,9 +1161,6 @@ with chat_column:
 # 6. STEERING COMPANION WORKSPACE
 # ============================================================
 
-# Reuse the existing analytical interface in both layouts.
-# Only the active mobile Companion tab records presentation.
-
 if show_companion:
     with companion_column:
         if not is_mobile:
@@ -1097,36 +1171,23 @@ if show_companion:
             border=True,
             gap="xsmall",
         ):
-            companion_recommendation = (
-                render_steering_companion(
-                    state,
-                    qa_enabled=qa_enabled,
-                )
+            companion_recommendation = render_steering_companion(
+                state,
+                qa_enabled=qa_enabled,
+                intelligence=recommendation_intelligence,
             )
 
-            # On desktop, Overview presents guidance alongside
-            # the active conversational workspace.
-            #
-            # On mobile, the Companion tab is separate from
-            # the active prompt composer.
             if not is_mobile:
                 presented_record = companion_recommendation
 
-# ------------------------------------------------------------
-# Capture guidance presented for the next user submission
-# ------------------------------------------------------------
-
-# Update the compact presentation snapshot only after the
-# workspace has actually rendered its recommendations.
-#
-# The next Streamlit run can use this record when handling
-# prompt submission, before any new recommendation is produced.
+# Capture the active guidance only after it has been rendered.
 if not is_synthetic and not unresolved and show_chat:
     st.session_state["next_prompt_presentation"] = (
         capture_presentation(
             state,
             presented_record,
             layout_mode,
+            recommendation_intelligence,
         )
     )
 else:
@@ -1356,83 +1417,97 @@ with st.sidebar:
                     key="export_session_events",
                     on_click="ignore",
                 )
-                
+
         # ====================================================
         # 7.6 CONSOLIDATED RESEARCH EXPORT
         # ====================================================
 
-        # Export captured analytical results on explicit
-        # request rather than serializing potentially large
-        # recommendation histories during every UI rerun.
-
-        with st.expander("Research Export"):
-
-            st.caption(
-                "Export captured analytical measurements, "
-                "recommendation decisions and operational "
-                "events for the current conversation."
-            )
-
+        with st.expander("Research & Diagnostic Export"):
             st.caption(
                 f"{state['task_number']} tasks · "
                 f"{len(state['turns'])} retained user turns"
             )
 
-            st.caption(
-                "Raw prompts and assistant responses are "
-                "excluded. Derived measurements and "
-                "identifiers may still be sensitive."
+            export_mode = st.radio(
+                "Export content",
+                options=[
+                    "Metadata only",
+                    "Full diagnostic",
+                ],
+                index=0,
+                key="research_export_mode",
+                help=(
+                    "Metadata-only exports exclude conversational "
+                    "text. Full diagnostic exports include the "
+                    "complete retained conversation, captured "
+                    "model requests and analytical records."
+                ),
             )
 
-            if st.button(
-                "Prepare research export",
-                key="prepare_research_export",
-                width="stretch",
-            ):
+            full_diagnostic = export_mode == "Full diagnostic"
 
-                try:
+            if full_diagnostic:
+                st.warning(
+                    "Includes private conversation text, model "
+                    "instructions and diagnostic information. "
+                    "Review before sharing."
+                )
+            else:
+                st.caption(
+                    "Raw conversation text is excluded. Derived "
+                    "measurements may still be sensitive."
+                )
 
-                    # Construct a snapshot using the existing
-                    # records without executing model inference.
+            try:
+                # Serialize the current snapshot without performing
+                # analytical inference or making hosted requests.
+                #
+                # The download button receives the current export
+                # directly, removing the separate preparation step.
+                if full_diagnostic:
+                    export_data = export_diagnostic_json(
+                        state,
+                        events,
+                    )
 
+                    export_prefix = "companion_diagnostic"
+
+                else:
                     export_data = export_research_json(
                         state,
                         events,
                     )
 
-                    export_size = len(
-                        export_data.encode("utf-8")
-                    )
+                    export_prefix = "companion_research"
 
-                    st.caption(
-                        f"Export size: "
-                        f"{export_size / 1024:.1f} KiB"
-                    )
+                export_size = len(
+                    export_data.encode("utf-8")
+                )
 
-                    st.download_button(
-                        "Download research JSON",
-                        data=export_data,
-                        file_name=(
-                            "companion_research_"
-                            f"{state['conversation_id'][:8]}.json"
-                        ),
-                        mime="application/json",
-                        key="download_research_export",
-                        width="stretch",
-                        on_click="ignore",
-                    )
+                st.caption(
+                    f"Export size: {export_size / 1024:.3f} KiB"
+                )
 
-                except Exception:
+                st.download_button(
+                    "Download JSON",
+                    data=export_data,
+                    file_name=(
+                        f"{export_prefix}_"
+                        f"{state['conversation_id'][:8]}.json"
+                    ),
+                    mime="application/json",
+                    key="download_research_export",
+                    width="stretch",
+                    on_click="ignore",
+                )
 
-                    # An export failure must not affect
-                    # conversational or analytical state.
+            except Exception:
+                traceback.print_exc()
 
-                    traceback.print_exc()
-
-                    st.error(
-                        "Research export could not be prepared. "
-                        "See the application terminal for details."
-                    )
+                st.error(
+                    "Export could not be prepared. "
+                    "See the application terminal for details."
+                )
 
         # ====================================================
         # 7.7 SYNTHETIC QA WORKSPACE

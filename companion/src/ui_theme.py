@@ -104,6 +104,14 @@ def render_tactic_labels(
             quote=True,
         )
 
+        # Avoid repeating abbreviated tactic names in compact
+        # recommendation cards. Preserve full analytical labels.
+        label_text = (
+            f"<strong>{code}</strong>"
+            if name == code
+            else f"<strong>{code}</strong> · {name}"
+        )
+
         chips.append(
             f"""
             <span style="
@@ -128,7 +136,7 @@ def render_tactic_labels(
                     border-radius: 2px;
                 "></span>
                 <span>
-                    <strong>{code}</strong> · {name}
+                    {label_text}
                 </span>
             </span>
             """

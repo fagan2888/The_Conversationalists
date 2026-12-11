@@ -66,6 +66,11 @@ from .recommendation_ui import (
 )
 
 from .augmentation_ui import render_augmentation_qa
+from .contextual_service import (
+    HISTORICAL,
+    synchronize_active_recommendations,
+)
+
 # ============================================================
 # 1. HUMAN-READABLE TAXONOMY LABELS
 # ============================================================
@@ -222,6 +227,8 @@ def format_number(value, decimals=3):
 def render_overview(
     state: dict,
     recommendation=None,
+    *,
+    intelligence="historical",
 ):
     """
     Render the compact primary Companion workspace.
@@ -259,8 +266,11 @@ def render_overview(
     # and unnecessary analytical placeholders.
 
     if not task_turns:
-
-        render_recommendations(recommendation)
+        render_recommendations(
+            recommendation,
+            state=state,
+            intelligence=intelligence,
+        )
 
         return
 
@@ -314,7 +324,11 @@ def render_overview(
     # 5. ACTIONABLE NEXT-PROMPT GUIDANCE
     # ========================================================
 
-    render_recommendations(recommendation)
+    render_recommendations(
+        recommendation,
+        state=state,
+        intelligence=intelligence,
+    )
 
 # ============================================================
 # 5. READ-ONLY QA DIAGNOSTICS
@@ -581,6 +595,44 @@ def render_qa(state: dict):
     # or from opening guidance for the current analytical task.
     render_augmentation_qa(turn)
 
+    with st.expander("Contextual Recommendation Intelligence"):
+        contextual = turn.get("contextual_analysis")
+
+        if contextual is None:
+            st.caption(
+                "No contextual recommendation decision captured."
+            )
+        else:
+            st.caption(
+                f"Decision status: {contextual['status']}"
+            )
+
+            provider = contextual.get("provider") or {}
+            metadata = provider.get("metadata") or {}
+
+            st.json(metadata)
+
+            if contextual.get("fallback_reason"):
+                st.caption(
+                    f"Historical fallback: "
+                    f"{contextual['fallback_reason']}"
+                )
+
+            presentation = contextual.get("presentation") or {}
+
+            st.markdown("**Validated recommendations**")
+            st.json(presentation.get("messages", []))
+
+            st.markdown("**Exact contextual request**")
+            st.json(provider.get("request"))
+
+            st.markdown("**Raw visible model output**")
+            st.code(
+                provider.get("raw_response") or "Unavailable",
+                language=None,
+                wrap_lines=True,
+            )
+
     # --------------------------------------------------------
     # 5.5 Performance diagnostics
     # --------------------------------------------------------
@@ -672,6 +724,8 @@ def render_qa(state: dict):
 def render_steering_companion(
     state: dict,
     qa_enabled: bool = False,
+    *,
+    intelligence=HISTORICAL,
 ):
     """
     Render the height-constrained analytical workspace.
@@ -700,27 +754,20 @@ def render_steering_companion(
     # SYNCHRONIZE NEXT-PROMPT RECOMMENDATIONS
     # ========================================================
 
-    # Calculate guidance independently of the currently
-    # selected analytical view.
-    #
-    # Failure must not prevent the remaining Companion
-    # measurements or the conversational application
-    # from being rendered.
-
     try:
-
-        recommendation = synchronize_recommendations(
-            state
+        recommendation = synchronize_active_recommendations(
+            state,
+            intelligence,
         )
 
     except Exception:
-
         traceback.print_exc()
 
         recommendation = {
             "position": len(current_task_turns(state)),
             "status": "unavailable",
         }
+
     # ========================================================
     # 1. REGISTER AVAILABLE ANALYTICAL VIEWS
     # ========================================================
@@ -772,6 +819,7 @@ def render_steering_companion(
         render_overview(
             state,
             recommendation=recommendation,
+            intelligence=intelligence,
         )
 
         # Overview renders the selected recommendations.

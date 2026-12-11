@@ -42,7 +42,7 @@ from .conversation_state import utc_now
 # 1. EVENT SCHEMA
 # ============================================================
 
-EVENT_SCHEMA_VERSION = "1.1.0"
+EVENT_SCHEMA_VERSION = "1.3.0"
 
 RESPONSE_METADATA_FIELDS = (
     "model",
@@ -55,11 +55,16 @@ RESPONSE_METADATA_FIELDS = (
     "total_history_messages",
     "transmitted_history_messages",
     "omitted_history_messages",
+    "truncated_history_messages",
     "transmitted_content_bytes",
     "context_reduced",
+    "context_budget_exceeded",
     "augmentation_requested",
     "augmentation_acknowledged",
     "augmentation_instruction_bytes",
+    "augmentation_contract_version",
+    "augmentation_contract_status",
+    "augmentation_suppression_reason",
 )
 
 # ============================================================
@@ -141,6 +146,13 @@ def export_augmentation_metadata(turn):
             if instruction_bytes
             else None
         ),
+        "recommendation_intelligence": snapshot.get(
+            "recommendation_intelligence"
+        ),
+        "guidance_source": snapshot.get("guidance_source"),
+        "contextual_augmentation_version": snapshot.get(
+            "contextual_augmentation_version"
+        ),
     }
 
 
@@ -176,6 +188,15 @@ def export_latest_augmentation_attempt(turn):
         ),
         "augmentation_instruction_bytes": attempt.get(
             "augmentation_instruction_bytes"
+        ),
+        "augmentation_contract_version": attempt.get(
+            "augmentation_contract_version"
+        ),
+        "augmentation_contract_status": attempt.get(
+            "augmentation_contract_status"
+        ),
+        "augmentation_suppression_reason": attempt.get(
+            "augmentation_suppression_reason"
         ),
     }
 
