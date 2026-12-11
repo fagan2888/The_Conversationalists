@@ -578,7 +578,54 @@ def render_profile(
         "not optimal steering targets."
     )
 
+# ============================================================
+# ADAPTIVE TRAJECTORY MARKERS
+# ============================================================
 
+def _adaptive_marker_layer(
+    chart,
+    maximum_position: int,
+    value_field: str,
+    groupby: list,
+):
+    """
+    Reduce visual marker density as conversations grow.
+
+    Apply filtering exclusively to the point-marker layer.
+    Preserve every observation in the underlying line chart.
+
+    Retain the first and last valid observations of each
+    series segment, including isolated observations.
+
+    This is a presentation operation, not analytical sampling.
+    """
+    if maximum_position <= 25:
+        return chart
+    elif maximum_position <= 50:
+        interval = 2
+    elif maximum_position <= 100:
+        interval = 5
+    elif maximum_position <= 250:
+        interval = 10
+    else:
+        interval = (maximum_position + 24) // 25
+
+    # Identify valid segment endpoints without modifying
+    # the underlying analytical DataFrame.
+    return (
+        chart
+        .transform_filter(f"isValid(datum.{value_field})")
+        .transform_joinaggregate(
+            marker_first="min(position)",
+            marker_last="max(position)",
+            groupby=groupby,
+        )
+        .transform_filter(
+            f"(datum.position - 1) % {interval} === 0 || "
+            "datum.position === datum.marker_first || "
+            "datum.position === datum.marker_last"
+        )
+    )
 # ============================================================
 # 6. STEERING TRAJECTORY
 # ============================================================
@@ -916,16 +963,21 @@ def _render_employed_trajectory(
         stroke=REFERENCE_COLOR,
         strokeWidth=0.7,
     ).encode(
-
         color=color_encoding,
-
         opacity=alt.Opacity(
             "point_opacity:Q",
             scale=None,
             legend=None,
         ),
     )
-
+    # Reduce marker overcrowding while preserving the complete
+    # trajectory, semantic colors and tactic highlighting.
+    points = _adaptive_marker_layer(
+        points,
+        maximum_position=latest["position"],
+        value_field="observed",
+        groupby=["tactic", "segment"],
+    )
     # ========================================================
     # 8. RENDER THE COMBINED TRAJECTORY
     # ========================================================
@@ -1171,26 +1223,16 @@ def render_trajectory(
     observed_base = alt.Chart(
         _with_segments(frame, "observed")
     ).encode(
-
         x=x,
-
-        y=_density_axis(
-            "observed:Q",
-            "Cumulative density",
-        ),
-
+        y=_density_axis("observed:Q", "Cumulative density"),
         detail="segment:N",
-
+        order=alt.Order("position:Q"),
         tooltip=[
             alt.Tooltip(
-                "position:Q",
-                title="Task turn",
-                format="d",
+                "position:Q", title="Task turn", format="d"
             ),
             alt.Tooltip(
-                "observed:Q",
-                title="Observed density",
-                format=".1%",
+                "observed:Q", title="Observed density", format=".1%"
             ),
             alt.Tooltip(
                 "available_predictions:Q",
@@ -1204,29 +1246,38 @@ def render_trajectory(
         ],
     )
 
-    # Neutral outline preserves contrast for the darker
-    # taxonomy colors without changing their semantic identity.
-
+    # Preserve contrast for darker taxonomy colors.
     outline = observed_base.mark_line(
         color=REFERENCE_COLOR,
         strokeWidth=4.5,
         opacity=0.65,
     )
 
+    # Preserve all observed measurements in the line.
     observed = observed_base.mark_line(
         color=color,
         strokeWidth=2.5,
-        point={
-            "filled": True,
-            "fill": color,
-            "stroke": REFERENCE_COLOR,
-            "strokeWidth": 0.8,
-            "size": 45,
-        },
+    )
+
+    # Render markers independently so their frequency can
+    # adapt without removing observations from the line.
+    observed_points = observed_base.mark_point(
+        filled=True,
+        color=color,
+        stroke=REFERENCE_COLOR,
+        strokeWidth=0.8,
+        size=45,
+    )
+
+    observed_points = _adaptive_marker_layer(
+        observed_points,
+        maximum_position=maximum_position,
+        value_field="observed",
+        groupby=["segment"],
     )
 
     _show_chart(
-        ranges + historical + outline + observed,
+        ranges + historical + outline + observed + observed_points,
         TRAJECTORY_CHART_HEIGHT,
     )
 
@@ -1243,54 +1294,56 @@ def render_trajectory(
     )
 
     if not frame["prediction_available"].all():
-
         st.caption(
             "Observed density uses available predictions only. "
             "A missing current prediction does not erase the "
             "previously accumulated measurements."
         )
-
-
 # ============================================================
 # 7. CONVERSATIONAL OUTCOME TRAJECTORY
 # ============================================================
 
 def render_outcome_trajectory(state: dict):
     """
-    Visualize the actual stored DSAT and Aggravation values.
+    Visualize stored DSAT and Aggravation measurements.
 
-    Do not run the detector again or reconstruct Aggravation
-    from independently calculated display values.
+    DATA FLOW
+    ---------
+    Captured outcome measurements
+        -> task-relative observation series
+        -> independent missing-data segments
+        -> complete line trajectories
+        -> adaptive point-marker layers.
+
+    INVARIANTS
+    ----------
+    - No new detector inference.
+    - No recalculation of Aggravation.
+    - No interpolation across missing observations.
+    - Preserve semantic colors and original task positions.
+    - Reduce visual markers, not analytical observations.
     """
-
     render_outcome_overview(state)
 
     task_turns = current_task_turns(state)
 
     if not task_turns:
-
         return
 
+    # Retrieve the original captured outcome measurements.
     rows = []
 
     for turn in task_turns:
-
         dsat = turn.get("dsat_analysis") or {}
-
-        aggravation = (
-            turn.get("aggravation_analysis") or {}
-        )
+        aggravation = turn.get("aggravation_analysis") or {}
 
         rows.append({
-
             "position": turn["task_position"],
-
             "DSAT": (
                 dsat.get("dsat_score")
                 if dsat.get("inference_status") == "ok"
                 else None
             ),
-
             "Aggravation": (
                 aggravation.get("aggravation")
                 if aggravation.get("aggravation_valid")
@@ -1299,68 +1352,44 @@ def render_outcome_trajectory(state: dict):
         })
 
     frame = pd.DataFrame(rows)
+    maximum_position = int(frame["position"].max())
+    x = _turn_axis(maximum_position)
 
-    x = _turn_axis(
-        int(frame["position"].max())
-    )
+    # --------------------------------------------------------
+    # 7.1 Construct independent outcome series
+    # --------------------------------------------------------
 
-    # ========================================================
-    # BUILD INDEPENDENT OUTCOME SERIES
-    # ========================================================
-
-    # Convert the two stored measurements into a long-form
-    # chart dataset. Assign missing-data segments separately
-    # to preserve gaps in each outcome series.
-
+    # Preserve missing-data boundaries independently for
+    # DSAT and Aggravation.
     frames = []
 
     for field in ("DSAT", "Aggravation"):
-        series = frame[
-            ["position", field]
-        ].copy()
-
-        series = series.rename(
-            columns={field: "score"}
-        )
-
+        series = frame[["position", field]].copy()
+        series = series.rename(columns={field: "score"})
         series["outcome"] = field
 
-        frames.append(
-            _with_segments(
-                series,
-                "score",
-            )
-        )
+        frames.append(_with_segments(series, "score"))
 
-    chart_frame = pd.concat(
-        frames,
-        ignore_index=True,
-    )
+    chart_frame = pd.concat(frames, ignore_index=True)
 
-    # ========================================================
-    # SHARED COORDINATES AND SEMANTIC COLORS
-    # ========================================================
+    # --------------------------------------------------------
+    # 7.2 Shared coordinates and semantic colors
+    # --------------------------------------------------------
 
     base = alt.Chart(chart_frame).encode(
-
         x=x,
-
         y=alt.Y(
             "score:Q",
             title="Score",
             scale=alt.Scale(domain=[0, 1]),
             axis=alt.Axis(format=".2f"),
         ),
-
         color=alt.Color(
             "outcome:N",
             title=None,
             scale=alt.Scale(
                 domain=["DSAT", "Aggravation"],
-                range=[
-                    DSAT_COLOR,
-                    AGGRAVATION_COLOR,
-                ],
+                range=[DSAT_COLOR, AGGRAVATION_COLOR],
             ),
             legend=alt.Legend(
                 orient="top",
@@ -1368,53 +1397,45 @@ def render_outcome_trajectory(state: dict):
                 symbolType="stroke",
             ),
         ),
-
         detail=[
             alt.Detail("outcome:N"),
             alt.Detail("segment:N"),
         ],
-
         order=alt.Order("position:Q"),
-
         tooltip=[
             alt.Tooltip(
-                "outcome:N",
-                title="Measurement",
+                "outcome:N", title="Measurement"
             ),
             alt.Tooltip(
-                "position:Q",
-                title="Task turn",
-                format="d",
+                "position:Q", title="Task turn", format="d"
             ),
             alt.Tooltip(
-                "score:Q",
-                title="Score",
-                format=".3f",
+                "score:Q", title="Score", format=".3f"
             ),
         ],
     )
 
-    # ========================================================
-    # RENDER LINES AND MATCHING POINT MARKERS
-    # ========================================================
+    # --------------------------------------------------------
+    # 7.3 Complete lines and adaptive markers
+    # --------------------------------------------------------
 
-    # Both layers inherit the same semantic color scale.
-    # This prevents the Streamlit theme from assigning
-    # an unrelated default color to the point markers.
+    # Retain every valid measurement in the line trajectories.
+    lines = base.mark_line(strokeWidth=2.5)
 
-    lines = base.mark_line(
-        strokeWidth=2.5,
-    )
-
+    # Reduce only the number of visible point markers.
     points = base.mark_point(
         filled=True,
         size=40,
     )
 
-    _show_chart(
-        lines + points,
-        220,
+    points = _adaptive_marker_layer(
+        points,
+        maximum_position=maximum_position,
+        value_field="score",
+        groupby=["outcome", "segment"],
     )
+
+    _show_chart(lines + points, 220)
 
     st.caption(
         "Aggravation: trailing two-turn mean of "
@@ -1427,68 +1448,45 @@ def render_outcome_trajectory(state: dict):
 
 def render_profile_qa(state: dict, turn: dict):
     """
-    Inspect the cumulative measurements and exact historical
+    Inspect cumulative steering measurements and exact historical
     references through a selected conversation turn.
 
-    Deterministic profile calculations are reconstructed from
-    stored classifications. No new model inference occurs.
+    Reconstruct deterministic profiles from stored classifications
+    without executing new model inference.
 
-    The reference lookup uses the default Lower Aggravation
-    population to make QA comparisons reproducible.
+    Use the default Lower Aggravation reference population.
+    Preserve unavailable benchmark statistics as missing values,
+    including positions beyond the published reference coverage.
     """
-
     with st.expander("Steering profile and historical benchmarks"):
+        profile = profile_for_turn(state, turn["turn_id"])
 
-        profile = profile_for_turn(
-            state,
-            turn["turn_id"],
-        )
-
+        # Display observation coverage and research provenance.
         st.json({
-
-            "position":
-                profile["position"],
-
-            "observed_turns":
-                profile["n_observed_turns"],
-
-            "available_predictions":
-                profile["n_available_turns"],
-
-            "unavailable_predictions":
-                profile["n_unavailable_turns"],
-
-            "uncertain_no_steering":
-                profile["n_uncertain_no_steering"],
-
-            "coverage":
-                round(profile["coverage"], 3),
-
-            "benchmark_version":
-                BENCHMARK_VERSION,
-
-            "reference_population":
-                PRIMARY_REFERENCE,
+            "position": profile["position"],
+            "observed_turns": profile["n_observed_turns"],
+            "available_predictions": profile["n_available_turns"],
+            "unavailable_predictions": profile["n_unavailable_turns"],
+            "uncertain_no_steering": profile["n_uncertain_no_steering"],
+            "coverage": round(profile["coverage"], 3),
+            "benchmark_version": BENCHMARK_VERSION,
+            "reference_population": PRIMARY_REFERENCE,
         })
 
+        # Observed steering measurements remain available
+        # independently of historical benchmark availability.
         measurements = []
 
         for label, values in profile["tactics"].items():
-
             measurements.append({
-
                 "Tactic": TACTIC_CODES[label],
-
                 "Count": values["count"],
-
                 "Density": (
                     round(values["density"], 3)
                     if values["density"] is not None
                     else None
                 ),
-
                 "Repeated": values["repeated"],
-
                 "Max run": values["max_run"],
             })
 
@@ -1498,10 +1496,11 @@ def render_profile_qa(state: dict, turn: dict):
             width="stretch",
         )
 
+        # Retrieve exact-position historical comparisons.
         service = _available_benchmark_service()
 
         if service is None:
-
+            st.caption("Historical benchmark service unavailable.")
             return
 
         comparison = service.compare_profile(
@@ -1522,13 +1521,30 @@ def render_profile_qa(state: dict, turn: dict):
             "status",
         ]
 
-        frame = pd.DataFrame(comparison)[columns]
+        # Reindex instead of using strict column selection.
+        # Unavailable historical fields remain missing rather
+        # than raising a KeyError or being replaced with zero.
+        frame = pd.DataFrame(comparison).reindex(columns=columns)
 
         st.dataframe(
             frame.round(3),
             hide_index=True,
             width="stretch",
         )
+
+        # Distinguish unavailable historical positions from
+        # valid observed steering measurements.
+        if frame.empty or frame["status"].eq("not_found").all():
+            st.info(
+                f"No historical benchmark reference is available "
+                f"for task turn {profile['position']}. "
+                "Observed steering measurements remain available."
+            )
+        elif not frame["status"].eq("eligible").any():
+            st.caption(
+                "No eligible historical references are available "
+                "for this task position."
+            )
 
         st.caption(
             "Density difference is observed minus historical "

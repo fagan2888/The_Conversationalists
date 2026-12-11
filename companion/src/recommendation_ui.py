@@ -190,6 +190,104 @@ def render_recommendations(record):
             "Historical associations do not establish "
             "causal recommendation effectiveness."
         )
+
+# ============================================================
+# MOBILE CONVERSATION GUIDANCE
+# ============================================================
+
+def render_mobile_guidance(record):
+    """
+    Present compact next-prompt guidance above the mobile
+    conversation composer.
+
+    HIGH-LEVEL OVERVIEW
+    -------------------
+    Display the opening or primary adaptive recommendation
+    without requiring navigation to the analytical workspace.
+
+    Supplementary recommendations remain accessible through
+    the full Companion Overview.
+
+    DATA FLOW
+    ---------
+    Captured recommendation decision
+        -> select opening or primary message
+        -> render original published wording
+        -> record actual presentation.
+
+    INVARIANTS
+    ----------
+    - No new recommendation selection.
+    - No modification of published recommendation wording.
+    - No exposure recorded for hidden supplementary messages.
+    - No model inference or external API requests.
+    """
+
+    if record is None:
+        return
+
+    if record["status"] != "ready":
+        return
+
+    messages = record.get("messages", [])
+
+    # Only present the opening or primary recommendation
+    # in the compact conversational workspace.
+
+    message = next(
+        (
+            item
+            for item in messages
+            if item["role"] in ("opening", "primary")
+        ),
+        None,
+    )
+
+    if message is None:
+        return
+
+    # Retrieve the published target tactic codes.
+
+    if message["role"] == "opening":
+
+        targets = [
+            code.strip()
+            for code in message.get("pattern", "").split("+")
+            if code.strip()
+        ]
+
+        heading = "Opening suggestion"
+
+    else:
+
+        targets = message.get("target_tactics", [])
+
+        heading = "Suggested next step"
+
+    # Render a compact card directly above the composer.
+
+    with st.container(
+        border=True,
+        gap="xxsmall",
+    ):
+
+        if targets:
+            st.caption(
+                f"{heading} · {' + '.join(targets)}"
+            )
+        else:
+            st.caption(heading)
+
+        st.markdown(message["message"])
+
+    # Record only the recommendation actually presented
+    # in this workspace. Do not mark the supplementary
+    # recommendation as displayed.
+
+    record_display(
+        record,
+        [message["recommendation_id"]],
+    )
 # ============================================================
 # 2. DEVELOPER DIAGNOSTICS
 # ============================================================
